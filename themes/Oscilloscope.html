@@ -1,0 +1,5323 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Oscilloscope — Analog Phosphor CRT Vector Scope</title>
+    <style>
+      :root {
+        --bg: #020504;
+        --panel: rgba(10, 14, 13, 0.78);
+        --panel-solid: #0b0f0e;
+        --panel-edge: rgba(140, 255, 196, 0.14);
+        --panel-edge-strong: rgba(140, 255, 196, 0.34);
+        --text: rgba(235, 248, 241, 0.94);
+        --dim: rgba(170, 200, 186, 0.58);
+        --accent: #39ff8e;
+        --accent-soft: rgba(57, 255, 142, 0.16);
+        --accent-glow: rgba(57, 255, 142, 0.42);
+        --warn: #ffaa3b;
+        --mono:
+          ui-monospace, 'SFMono-Regular', 'Cascadia Mono', 'JetBrains Mono',
+          'Consolas', 'Liberation Mono', monospace;
+        --sans:
+          ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+          Helvetica, Arial, sans-serif;
+        --shadow:
+          0 16px 48px rgba(0, 0, 0, 0.65),
+          0 1px 0 rgba(255, 255, 255, 0.06) inset;
+      }
+
+      body[data-phosphor='P11'] {
+        --accent: #4db8ff;
+        --accent-soft: rgba(77, 184, 255, 0.16);
+        --accent-glow: rgba(77, 184, 255, 0.44);
+        --panel-edge: rgba(130, 205, 255, 0.16);
+        --panel-edge-strong: rgba(130, 205, 255, 0.38);
+      }
+
+      body[data-phosphor='P7'] {
+        --accent: #ffc247;
+        --accent-soft: rgba(255, 194, 71, 0.16);
+        --accent-glow: rgba(255, 194, 71, 0.44);
+        --panel-edge: rgba(255, 205, 115, 0.16);
+        --panel-edge-strong: rgba(255, 205, 115, 0.38);
+      }
+
+      body[data-phosphor='P22'] {
+        --accent: #6ef7e8;
+        --accent-soft: rgba(110, 247, 232, 0.16);
+        --accent-glow: rgba(110, 247, 232, 0.42);
+        --panel-edge: rgba(170, 230, 255, 0.16);
+        --panel-edge-strong: rgba(170, 230, 255, 0.38);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: var(--bg);
+        color: var(--text);
+        font-family: var(--sans);
+        -webkit-font-smoothing: antialiased;
+        user-select: none;
+      }
+
+      #crt {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+
+      /* ---- Standalone top-left toggle (matches host ✦ button geometry) ---- */
+      #uiToggle {
+        position: fixed;
+        left: 20px;
+        top: 20px;
+        z-index: 60;
+        width: 42px;
+        height: 42px;
+        border-radius: 13px;
+        border: 1px solid var(--panel-edge);
+        background: rgba(14, 18, 17, 0.56);
+        backdrop-filter: blur(18px) saturate(1.25);
+        -webkit-backdrop-filter: blur(18px) saturate(1.25);
+        color: var(--text);
+        font-size: 18px;
+        line-height: 1;
+        cursor: pointer;
+        display: grid;
+        place-items: center;
+        box-shadow: var(--shadow);
+        opacity: 0.58;
+        transition:
+          opacity 0.22s ease,
+          border-color 0.22s ease,
+          color 0.22s ease,
+          background 0.22s ease,
+          transform 0.18s ease;
+      }
+
+      #uiToggle:hover,
+      #uiToggle:focus-visible {
+        opacity: 1;
+        border-color: var(--panel-edge-strong);
+        transform: translateY(-1px);
+      }
+
+      #uiToggle.on {
+        opacity: 1;
+        color: var(--accent);
+        background: rgba(14, 22, 19, 0.8);
+        border-color: var(--panel-edge-strong);
+      }
+
+      /* ---- Title Badge (strictly clear of 0..72px top-left corner) ---- */
+      #titleBadge {
+        position: fixed;
+        left: 74px;
+        top: 20px;
+        z-index: 30;
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        padding: 8px 14px;
+        min-height: 42px;
+        border-radius: 13px;
+        background: var(--panel);
+        border: 1px solid var(--panel-edge);
+        backdrop-filter: blur(20px) saturate(1.25);
+        -webkit-backdrop-filter: blur(20px) saturate(1.25);
+        box-shadow: var(--shadow);
+        pointer-events: none;
+        transition:
+          opacity 0.32s ease,
+          transform 0.32s ease;
+      }
+
+      #titleBadge .led {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--accent);
+        box-shadow:
+          0 0 8px var(--accent),
+          0 0 18px var(--accent-glow);
+        flex: 0 0 auto;
+      }
+
+      #titleBadge .meta {
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+      }
+
+      #titleBadge .brand {
+        font-family: var(--mono);
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.14em;
+        color: var(--accent);
+        text-transform: uppercase;
+      }
+
+      #titleBadge .sub {
+        font-size: 12px;
+        color: var(--dim);
+        letter-spacing: 0.02em;
+        white-space: nowrap;
+      }
+
+      /* ---- Telemetry Bar (bottom-left & bottom-right) ---- */
+      #telemetry {
+        position: fixed;
+        left: 18px;
+        right: 18px;
+        bottom: 14px;
+        z-index: 25;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        pointer-events: none;
+        font-family: var(--mono);
+        font-size: 11px;
+        letter-spacing: 0.06em;
+        transition:
+          opacity 0.35s ease,
+          transform 0.35s ease;
+      }
+
+      .tele-group {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 5px 11px;
+        border-radius: 9px;
+        background: rgba(8, 12, 11, 0.62);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        color: var(--dim);
+        white-space: nowrap;
+        overflow: hidden;
+      }
+
+      .tele-item strong {
+        color: var(--text);
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .tele-item.accent strong {
+        color: var(--accent);
+      }
+
+      body[data-mode='hidden'] #telemetry {
+        opacity: 0.34;
+      }
+
+      body[data-mode='bare'] #telemetry {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+
+      /* ---- Interactive UI visibility ---- */
+      .ui-chrome {
+        transition:
+          opacity 0.32s ease,
+          transform 0.32s ease;
+      }
+
+      body[data-mode='hidden'] .ui-chrome,
+      body[data-mode='bare'] .ui-chrome {
+        opacity: 0;
+        transform: translateY(12px);
+        pointer-events: none;
+      }
+
+      body[data-mode='hidden'] #titleBadge,
+      body[data-mode='bare'] #titleBadge {
+        opacity: 0;
+        transform: translateY(-8px);
+      }
+
+      /* ---- Bottom Anodized Instrument Rack ---- */
+      #rack {
+        position: fixed;
+        left: 50%;
+        bottom: 48px;
+        transform: translateX(-50%);
+        z-index: 35;
+        width: min(980px, calc(100vw - 28px));
+        border-radius: 18px;
+        background: linear-gradient(
+          180deg,
+          rgba(22, 28, 26, 0.86) 0%,
+          rgba(10, 14, 13, 0.88) 100%
+        );
+        border: 1px solid var(--panel-edge);
+        backdrop-filter: blur(24px) saturate(1.3);
+        -webkit-backdrop-filter: blur(24px) saturate(1.3);
+        box-shadow: var(--shadow);
+        padding: 10px 12px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+      }
+
+      body[data-mode='hidden'] #rack,
+      body[data-mode='bare'] #rack {
+        transform: translateX(-50%) translateY(16px);
+      }
+
+      .rack-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .seg-group {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex-wrap: wrap;
+      }
+
+      .vdiv {
+        width: 1px;
+        height: 22px;
+        background: rgba(255, 255, 255, 0.1);
+        margin: 0 3px;
+        flex: 0 0 auto;
+      }
+
+      button.ctrl {
+        appearance: none;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        background: rgba(255, 255, 255, 0.035);
+        color: var(--dim);
+        font-family: var(--mono);
+        font-size: 11.5px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        padding: 6px 10px;
+        border-radius: 9px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
+        transition:
+          background 0.16s ease,
+          color 0.16s ease,
+          border-color 0.16s ease,
+          box-shadow 0.16s ease;
+      }
+
+      button.ctrl:hover {
+        color: var(--text);
+        background: rgba(255, 255, 255, 0.08);
+        border-color: rgba(255, 255, 255, 0.16);
+      }
+
+      button.ctrl.active {
+        color: var(--accent);
+        background: var(--accent-soft);
+        border-color: var(--panel-edge-strong);
+        box-shadow: 0 0 14px rgba(0, 0, 0, 0.25) inset;
+      }
+
+      button.ctrl.audio-live {
+        color: #06130b;
+        background: var(--accent);
+        border-color: var(--accent);
+        box-shadow: 0 0 18px var(--accent-glow);
+      }
+
+      button.ctrl.warn-live {
+        color: #1c1000;
+        background: var(--warn);
+        border-color: var(--warn);
+      }
+
+      .keycap {
+        font-size: 9.5px;
+        opacity: 0.65;
+        padding: 1px 4px;
+        border-radius: 4px;
+        background: rgba(255, 255, 255, 0.08);
+      }
+
+      .pdot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        flex: 0 0 auto;
+      }
+
+      .pdot.p31 {
+        background: #39ff8e;
+        box-shadow: 0 0 7px #39ff8e;
+      }
+      .pdot.p11 {
+        background: #4db8ff;
+        box-shadow: 0 0 7px #4db8ff;
+      }
+      .pdot.p7 {
+        background: linear-gradient(135deg, #74ccff 0%, #ffb73b 100%);
+        box-shadow: 0 0 7px #ffb73b;
+      }
+      .pdot.p22 {
+        background: conic-gradient(#ff5c7c, #52ffa8, #4db8ff, #ff5c7c);
+        box-shadow: 0 0 7px #6ef7e8;
+      }
+
+      .preset-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding-top: 7px;
+        border-top: 1px solid rgba(255, 255, 255, 0.07);
+        flex-wrap: wrap;
+      }
+
+      .status-pill {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        color: var(--dim);
+        padding: 4px 8px;
+        border-radius: 7px;
+        background: rgba(0, 0, 0, 0.34);
+        border: 1px solid rgba(255, 255, 255, 0.07);
+        letter-spacing: 0.05em;
+      }
+
+      .status-pill.ok {
+        color: var(--accent);
+        border-color: var(--panel-edge);
+      }
+
+      .status-pill.warn {
+        color: var(--warn);
+        border-color: rgba(255, 170, 59, 0.35);
+      }
+
+      /* ---- Precision Knob Deck ---- */
+      #knobDeck {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        gap: 8px;
+        padding-top: 8px;
+        border-top: 1px solid rgba(255, 255, 255, 0.07);
+      }
+
+      #knobDeck.collapsed {
+        display: none;
+      }
+
+      .knob-cell {
+        background: rgba(0, 0, 0, 0.28);
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        border-radius: 10px;
+        padding: 7px 8px 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .knob-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 4px;
+        font-family: var(--mono);
+      }
+
+      .knob-label {
+        font-size: 9px;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--dim);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .knob-val {
+        font-size: 10px;
+        color: var(--text);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      input[type='range'].vernier {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 100%;
+        height: 5px;
+        border-radius: 999px;
+        background:
+          repeating-linear-gradient(
+            90deg,
+            rgba(255, 255, 255, 0.16) 0 1px,
+            transparent 1px 10%
+          ),
+          rgba(255, 255, 255, 0.11);
+        outline: none;
+        cursor: pointer;
+      }
+
+      input[type='range'].vernier::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: radial-gradient(
+          circle at 35% 35%,
+          #ffffff 0%,
+          var(--accent) 55%,
+          #101a15 100%
+        );
+        border: 1px solid rgba(255, 255, 255, 0.55);
+        box-shadow:
+          0 0 10px var(--accent-glow),
+          0 2px 6px rgba(0, 0, 0, 0.6);
+        cursor: pointer;
+      }
+
+      input[type='range'].vernier::-moz-range-thumb {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: radial-gradient(
+          circle at 35% 35%,
+          #ffffff 0%,
+          var(--accent) 55%,
+          #101a15 100%
+        );
+        border: 1px solid rgba(255, 255, 255, 0.55);
+        box-shadow:
+          0 0 10px var(--accent-glow),
+          0 2px 6px rgba(0, 0, 0, 0.6);
+        cursor: pointer;
+      }
+
+      .hint-strip {
+        position: fixed;
+        right: 20px;
+        top: 24px;
+        z-index: 30;
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--dim);
+        background: var(--panel);
+        border: 1px solid var(--panel-edge);
+        border-radius: 10px;
+        padding: 7px 11px;
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        pointer-events: none;
+      }
+
+      .hint-strip kbd {
+        font-family: var(--mono);
+        font-size: 10px;
+        color: var(--text);
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 4px;
+        padding: 1px 5px;
+      }
+
+      @media (max-width: 860px) {
+        #knobDeck {
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+        .hint-strip {
+          display: none;
+        }
+      }
+
+      @media (max-width: 580px) {
+        #rack {
+          bottom: 44px;
+          padding: 8px 9px 10px;
+          max-height: 54vh;
+          overflow-y: auto;
+        }
+        #knobDeck {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        #telemetry {
+          font-size: 10px;
+          left: 10px;
+          right: 10px;
+          bottom: 8px;
+        }
+        .tele-group {
+          gap: 8px;
+          padding: 4px 8px;
+        }
+        #titleBadge .sub {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body data-mode="hidden" data-phosphor="P31">
+    <canvas id="crt" aria-label="Analog Phosphor CRT Oscilloscope"></canvas>
+
+    <button
+      id="uiToggle"
+      type="button"
+      title="Oscilloscope controls (H)"
+      aria-label="Toggle oscilloscope controls">
+      ✦
+    </button>
+
+    <div id="titleBadge" aria-hidden="true">
+      <span class="led"></span>
+      <div class="meta">
+        <span class="brand" id="badgeTitle">TEK-XY // OSCILLOSCOPE</span>
+        <span class="sub" id="badgeSub"
+          >4D Tesseract Hypercube · P31 Phosphor</span
+        >
+      </div>
+    </div>
+
+    <div class="hint-strip ui-chrome" aria-hidden="true">
+      <kbd>1</kbd>–<kbd>4</kbd> Engines · <kbd>H</kbd> Panel · <kbd>Esc</kbd>
+      Hide · Move cursor to tilt
+    </div>
+
+    <section
+      id="rack"
+      class="ui-chrome"
+      role="region"
+      aria-label="Oscilloscope Instrument Panel">
+      <div class="rack-row">
+        <div class="seg-group" id="engineTabs" role="tablist"></div>
+        <div class="seg-group">
+          <div class="seg-group" id="phosphorPills"></div>
+          <div class="vdiv"></div>
+          <button
+            type="button"
+            class="ctrl"
+            id="btnAudio"
+            title="Toggle live stereo XY Web Audio synthesizer (muted by default)">
+            AUDIO OFF
+          </button>
+          <button
+            type="button"
+            class="ctrl"
+            id="btnHold"
+            title="Freeze / Hold trace (Space)">
+            RUN
+          </button>
+          <button
+            type="button"
+            class="ctrl"
+            id="btnKnobs"
+            title="Show or collapse calibration knobs">
+            KNOBS
+          </button>
+          <button
+            type="button"
+            class="ctrl"
+            id="btnBare"
+            title="Clean full-screen CRT view (press H or ✦ to return)">
+            CLEAN
+          </button>
+          <button
+            type="button"
+            class="ctrl"
+            id="btnSnap"
+            title="Save PNG snapshot of the CRT display">
+            PNG
+          </button>
+        </div>
+      </div>
+
+      <div class="preset-bar">
+        <div class="seg-group" id="presetChips"></div>
+        <div class="seg-group" id="contextTools"></div>
+      </div>
+
+      <div id="knobDeck">
+        <div class="knob-cell">
+          <div class="knob-head">
+            <span class="knob-label">Intensity</span>
+            <span class="knob-val" id="valIntensity">1.15</span>
+          </div>
+          <input
+            type="range"
+            class="vernier"
+            id="kIntensity"
+            min="0.35"
+            max="2.2"
+            step="0.05" />
+        </div>
+        <div class="knob-cell">
+          <div class="knob-head">
+            <span class="knob-label">Persistence</span>
+            <span class="knob-val" id="valPersist">0.72</span>
+          </div>
+          <input
+            type="range"
+            class="vernier"
+            id="kPersist"
+            min="0.1"
+            max="0.98"
+            step="0.01" />
+        </div>
+        <div class="knob-cell">
+          <div class="knob-head">
+            <span class="knob-label">Focus</span>
+            <span class="knob-val" id="valFocus">0.48</span>
+          </div>
+          <input
+            type="range"
+            class="vernier"
+            id="kFocus"
+            min="0.1"
+            max="1.0"
+            step="0.02" />
+        </div>
+        <div class="knob-cell">
+          <div class="knob-head">
+            <span class="knob-label">Graticule</span>
+            <span class="knob-val" id="valGrat">0.55</span>
+          </div>
+          <input
+            type="range"
+            class="vernier"
+            id="kGrat"
+            min="0.0"
+            max="1.0"
+            step="0.02" />
+        </div>
+        <div class="knob-cell">
+          <div class="knob-head">
+            <span class="knob-label" id="lblParamA">Freq</span>
+            <span class="knob-val" id="valParamA">110 Hz</span>
+          </div>
+          <input
+            type="range"
+            class="vernier"
+            id="kParamA"
+            min="0"
+            max="1"
+            step="0.005" />
+        </div>
+        <div class="knob-cell">
+          <div class="knob-head">
+            <span class="knob-label" id="lblParamB">Mod / Fold</span>
+            <span class="knob-val" id="valParamB">0.28</span>
+          </div>
+          <input
+            type="range"
+            class="vernier"
+            id="kParamB"
+            min="0"
+            max="1"
+            step="0.005" />
+        </div>
+        <div class="knob-cell">
+          <div class="knob-head">
+            <span class="knob-label" id="lblParamC">Detune / Rot</span>
+            <span class="knob-val" id="valParamC">0.35</span>
+          </div>
+          <input
+            type="range"
+            class="vernier"
+            id="kParamC"
+            min="0"
+            max="1"
+            step="0.005" />
+        </div>
+      </div>
+    </section>
+
+    <footer id="telemetry" aria-hidden="true">
+      <div class="tele-group">
+        <span class="tele-item accent">
+          <span id="tFreqLbl">FREQ</span> <strong id="tFreq">110.0 Hz</strong>
+        </span>
+        <span class="tele-item accent" id="tSci1Wrap">
+          <span id="tSci1Lbl">Δφ</span> <strong id="tSci1Val">90.0°</strong>
+        </span>
+        <span class="tele-item" id="tSci2Wrap" style="display: none">
+          <span id="tSci2Lbl">SNR</span> <strong id="tSci2Val">31.2 dB</strong>
+        </span>
+        <span class="tele-item">Vpp <strong id="tVpp">3.64 V</strong></span>
+        <span class="tele-item">Vrms <strong id="tVrms">1.29 V</strong></span>
+        <span class="tele-item"
+          >BEAM <strong id="tBeam">92 kpts/s</strong></span
+        >
+      </div>
+      <div class="tele-group">
+        <span class="tele-item accent">
+          <strong id="tEngine">XY SYNTH · TESSERACT 4D</strong>
+        </span>
+        <span class="tele-item"
+          ><strong id="tStatus">P31 · WEBGL2</strong></span
+        >
+      </div>
+    </footer>
+
+    <script>
+      'use strict';
+
+      // Anti-cross-origin embed guard
+      if (location.ancestorOrigins) {
+        for (const o of location.ancestorOrigins) {
+          if (o !== location.origin) throw new Error('No embed');
+        }
+      }
+
+      const EMBEDDED = window.parent && window.parent !== window;
+      const STORAGE_KEY = 'oscilloscope:v1';
+      const reduceMotionQuery = window.matchMedia(
+        '(prefers-reduced-motion: reduce)'
+      );
+      let reducedMotion = reduceMotionQuery.matches;
+      if (reduceMotionQuery.addEventListener) {
+        reduceMotionQuery.addEventListener('change', (e) => {
+          reducedMotion = e.matches;
+        });
+      }
+
+      // =========================================================================
+      // Configuration & Phosphor Chemistry Catalog
+      // =========================================================================
+      const PHOSPHORS = {
+        P31: {
+          id: 'P31',
+          name: 'P31',
+          desc: 'Tektronix ZnS:Cu Emerald Green',
+          beam: [0.16, 1.08, 0.44],
+          afterglow: [0.12, 0.96, 0.36],
+          bg: [0.0005, 0.0021, 0.0012],
+          grat: [0.14, 0.82, 0.44],
+          decayBase: [0.22, 0.28, 0.2],
+          cascade: 0.0,
+          chromatic: 0.0,
+          cssDot: 'p31'
+        },
+        P11: {
+          id: 'P11',
+          name: 'P11',
+          desc: 'Photographic ZnS:Ag Cobalt Blue',
+          beam: [0.18, 0.56, 1.34],
+          afterglow: [0.12, 0.44, 1.18],
+          bg: [0.0005, 0.0011, 0.0026],
+          grat: [0.26, 0.62, 1.0],
+          decayBase: [0.14, 0.19, 0.26],
+          cascade: 0.0,
+          chromatic: 0.0,
+          cssDot: 'p11'
+        },
+        P7: {
+          id: 'P7',
+          name: 'P7',
+          desc: 'Dual-Layer ZnS:Ag Blue→(Zn,Cd)S:Cu Amber',
+          beam: [0.38, 0.64, 1.62],
+          afterglow: [1.18, 0.62, 0.06],
+          bg: [0.0012, 0.001, 0.0015],
+          grat: [0.92, 0.64, 0.22],
+          decayBase: [1.32, 0.86, 0.055],
+          cascade: 0.94,
+          chromatic: 0.0,
+          cssDot: 'p7'
+        },
+        P22: {
+          id: 'P22',
+          name: 'P22',
+          desc: 'Arcade Tri-Phosphor Vector RGB',
+          beam: [0.98, 0.98, 0.98],
+          afterglow: [0.92, 0.92, 0.92],
+          bg: [0.0008, 0.0008, 0.0016],
+          grat: [0.38, 0.74, 0.88],
+          decayBase: [0.24, 0.25, 0.27],
+          cascade: 0.0,
+          chromatic: 1.0,
+          cssDot: 'p22'
+        }
+      };
+
+      const ENGINES = [
+        {
+          id: 'xy',
+          name: 'XY Synth',
+          short: 'XY SYNTH',
+          presets: [
+            {id: 'tesseract', name: 'Tesseract 4D'},
+            {id: 'torus', name: 'Torus Knot'},
+            {id: 'lissajous', name: 'Lissajous Rose'},
+            {id: 'helix', name: 'Double Helix'},
+            {id: 'sphere', name: 'Sphere Cage'}
+          ],
+          knobs: ['Freq', 'Mod / Fold', 'Detune / Rot']
+        },
+        {
+          id: 'attractor',
+          name: 'Attractors',
+          short: 'RK4 CHAOS',
+          presets: [
+            {id: 'lorenz', name: 'Lorenz'},
+            {id: 'aizawa', name: 'Aizawa'},
+            {id: 'rossler', name: 'Rössler'},
+            {id: 'halvorsen', name: 'Halvorsen'},
+            {id: 'thomas', name: 'Thomas'},
+            {id: 'dadras', name: 'Dadras'}
+          ],
+          knobs: ['Sim Speed', 'Chaos Param', '3D Orbit']
+        },
+        {
+          id: 'rf',
+          name: 'Writeup RF',
+          short: 'WRITEUP RF',
+          presets: [
+            {id: 'qam64', name: 'QAM-64'},
+            {id: 'psk', name: 'FSK/PSK Ring'},
+            {id: 'vtext', name: 'Vector Text'}
+          ],
+          knobs: ['Sym Rate', 'RF Noise', 'Zoom']
+        },
+        {
+          id: 'timebase',
+          name: 'Timebase',
+          short: 'DUAL TIMEBASE',
+          presets: [
+            {id: 'sine', name: 'Sine Dual'},
+            {id: 'chirp', name: 'FM Chirp'},
+            {id: 'ring', name: 'Ring Mod'},
+            {id: 'saw', name: 'Saw Harmonics'},
+            {id: 'noise', name: 'Chaos Noise'},
+            {id: 'mic', name: 'Live Mic'}
+          ],
+          knobs: ['Time/Div', 'Volts/Div', 'Trig Lvl']
+        }
+      ];
+
+      const DEFAULT_STATE = {
+        engine: 0,
+        presets: [0, 0, 0, 0],
+        phosphor: 'P31',
+        intensity: 1.05,
+        persist: 0.56,
+        focus: 0.58,
+        graticule: 0.52,
+        params: [
+          [0.34, 0.24, 0.36], // XY Synth: Freq, Mod/Fold, Detune/Rot
+          [0.48, 0.35, 0.38], // Attractors: Speed, Chaos Param, 3D Orbit
+          [0.45, 0.22, 0.45], // Writeup RF: Symbol Rate, Noise, Zoom/Drift
+          [0.42, 0.5, 0.5] // Timebase: Time/Div, Volts/Div, Trigger Level
+        ],
+        trigSlope: 1, // 1 = rising, -1 = falling
+        ch2On: true,
+        knobsOpen: true
+      };
+
+      function loadState() {
+        const st = structuredCloneSafe(DEFAULT_STATE);
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return st;
+          const saved = JSON.parse(raw);
+          if (!saved || typeof saved !== 'object') return st;
+          if (
+            typeof saved.engine === 'number' &&
+            saved.engine >= 0 &&
+            saved.engine < ENGINES.length
+          ) {
+            st.engine = saved.engine | 0;
+          }
+          if (Array.isArray(saved.presets) && saved.presets.length === 4) {
+            for (let i = 0; i < 4; i++) {
+              const p = saved.presets[i] | 0;
+              // Never auto-start in Live Mic on reload
+              const maxP = ENGINES[i].presets.length - 1;
+              const clamped = Math.max(0, Math.min(maxP, p));
+              st.presets[i] =
+                i === 3 && ENGINES[3].presets[clamped].id === 'mic'
+                  ? 0
+                  : clamped;
+            }
+          }
+          if (typeof saved.phosphor === 'string' && PHOSPHORS[saved.phosphor]) {
+            st.phosphor = saved.phosphor;
+          }
+          if (typeof saved.intensity === 'number')
+            st.intensity = clamp(saved.intensity, 0.35, 2.2);
+          if (typeof saved.persist === 'number')
+            st.persist = clamp(saved.persist, 0.1, 0.98);
+          if (typeof saved.focus === 'number')
+            st.focus = clamp(saved.focus, 0.1, 1.0);
+          if (typeof saved.graticule === 'number')
+            st.graticule = clamp(saved.graticule, 0.0, 1.0);
+          if (Array.isArray(saved.params) && saved.params.length === 4) {
+            for (let i = 0; i < 4; i++) {
+              if (
+                Array.isArray(saved.params[i]) &&
+                saved.params[i].length === 3
+              ) {
+                for (let j = 0; j < 3; j++) {
+                  const v = Number(saved.params[i][j]);
+                  if (Number.isFinite(v)) st.params[i][j] = clamp(v, 0, 1);
+                }
+              }
+            }
+          }
+          if (saved.trigSlope === 1 || saved.trigSlope === -1) {
+            st.trigSlope = saved.trigSlope;
+          }
+          if (typeof saved.ch2On === 'boolean') st.ch2On = saved.ch2On;
+          if (typeof saved.knobsOpen === 'boolean')
+            st.knobsOpen = saved.knobsOpen;
+        } catch (e) {}
+        return st;
+      }
+
+      function structuredCloneSafe(obj) {
+        return JSON.parse(JSON.stringify(obj));
+      }
+
+      function clamp(v, lo, hi) {
+        return v < lo ? lo : v > hi ? hi : v;
+      }
+
+      const state = loadState();
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {}
+      }
+
+      // =========================================================================
+      // Host Bridge & Mode Management
+      // =========================================================================
+      let wpMode = EMBEDDED ? 'hidden' : 'shown';
+      let paused = false;
+      function targetRackOffsetY() {
+        return wpMode === 'shown' ? (state.knobsOpen ? 0.12 : 0.08) : 0.0;
+      }
+      let rackOffsetY = targetRackOffsetY();
+
+      const uiToggle = document.getElementById('uiToggle');
+      const rackEl = document.getElementById('rack');
+      const titleBadge = document.getElementById('titleBadge');
+
+      if (EMBEDDED) {
+        uiToggle.style.display = 'none';
+      }
+
+      function postHostState(mode) {
+        if (!EMBEDDED) return;
+        try {
+          window.parent.postMessage(
+            {type: 'shaderwall', state: mode},
+            location.origin
+          );
+        } catch (e) {}
+      }
+
+      function setMode(mode) {
+        wpMode = mode;
+        document.body.dataset.mode = mode;
+        const hiddenControls = mode !== 'shown';
+        rackEl.setAttribute('aria-hidden', hiddenControls ? 'true' : 'false');
+        rackEl.inert = hiddenControls;
+        uiToggle.classList.toggle('on', mode === 'shown');
+        postHostState(mode);
+      }
+
+      uiToggle.addEventListener('click', () => {
+        setMode(wpMode === 'shown' ? 'hidden' : 'shown');
+      });
+
+      // Smooth pointer parallax (forwarded via wallpaper-pointer or direct)
+      const pointer = {tx: 0.5, ty: 0.5, x: 0.5, y: 0.5};
+      window.addEventListener(
+        'pointermove',
+        (e) => {
+          if (innerWidth > 0 && innerHeight > 0) {
+            pointer.tx = clamp(e.clientX / innerWidth, 0, 1);
+            pointer.ty = clamp(e.clientY / innerHeight, 0, 1);
+          }
+        },
+        {passive: true}
+      );
+
+      window.addEventListener('message', (e) => {
+        if (e.origin !== location.origin) return;
+        const d = e.data;
+        if (!d || typeof d !== 'object') return;
+        if (d.type === 'wallpaper-pointer') {
+          if (typeof d.x === 'number' && typeof d.y === 'number') {
+            pointer.tx = clamp(d.x, 0, 1);
+            pointer.ty = clamp(d.y, 0, 1);
+          }
+          return;
+        }
+        if (d.type === 'shaderwall') {
+          if (d.action === 'show') setMode('shown');
+          else if (d.action === 'hide') setMode('hidden');
+          else if (d.action === 'toggle') {
+            setMode(wpMode === 'shown' ? 'hidden' : 'shown');
+          }
+        }
+      });
+
+      window.addEventListener('keydown', (e) => {
+        const tag = e.target && e.target.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        if (e.key === 'h' || e.key === 'H') {
+          setMode(wpMode === 'shown' ? 'hidden' : 'shown');
+        } else if (e.key === 'Escape') {
+          if (wpMode !== 'hidden') setMode('hidden');
+        } else if (wpMode === 'shown' && e.key >= '1' && e.key <= '4') {
+          selectEngine(Number(e.key) - 1);
+        } else if (wpMode === 'shown' && e.key === ' ') {
+          e.preventDefault();
+          toggleHold();
+        }
+      });
+
+      // =========================================================================
+      // Segment Buffer (Shared by WebGL2 Beam Renderer & Canvas2D Fallback)
+      // Format: 8 floats per segment -> x0, y0, x1, y1, intensity, phase, kind, dwell
+      // =========================================================================
+      const MAX_SEGS = 6144;
+      const FLOATS_PER_SEG = 8;
+      const segData = new Float32Array(MAX_SEGS * FLOATS_PER_SEG);
+      let segCount = 0;
+
+      function resetSegments() {
+        segCount = 0;
+      }
+
+      function pushSeg(x0, y0, x1, y1, intensity, phase, kind, dwell) {
+        if (segCount >= MAX_SEGS) return;
+        const idx = segCount * FLOATS_PER_SEG;
+        segData[idx] = x0;
+        segData[idx + 1] = y0;
+        segData[idx + 2] = x1;
+        segData[idx + 3] = y1;
+        segData[idx + 4] = intensity;
+        segData[idx + 5] = phase;
+        segData[idx + 6] = kind;
+        segData[idx + 7] = dwell;
+        segCount++;
+      }
+
+      // =========================================================================
+      // Geometry Helpers: 4D Hypercube Exact Eulerian Tour (Hierholzer)
+      // =========================================================================
+      const TESSERACT_VERTS = [];
+      for (let v = 0; v < 16; v++) {
+        TESSERACT_VERTS.push([
+          v & 1 ? 1 : -1,
+          v & 2 ? 1 : -1,
+          v & 4 ? 1 : -1,
+          v & 8 ? 1 : -1
+        ]);
+      }
+
+      const TESSERACT_TOUR = (function buildHypercubeEulerTour() {
+        const adj = Array.from({length: 16}, () => []);
+        for (let v = 0; v < 16; v++) {
+          for (let bit = 0; bit < 4; bit++) {
+            adj[v].push(v ^ (1 << bit));
+          }
+        }
+        const used = new Set();
+        const stack = [0];
+        const circuit = [];
+        while (stack.length > 0) {
+          const u = stack[stack.length - 1];
+          let next = -1;
+          while (adj[u].length > 0) {
+            const w = adj[u].pop();
+            const key = u < w ? (u << 4) | w : (w << 4) | u;
+            if (!used.has(key)) {
+              used.add(key);
+              next = w;
+              break;
+            }
+          }
+          if (next !== -1) stack.push(next);
+          else circuit.push(stack.pop());
+        }
+        return circuit;
+      })();
+
+      // =========================================================================
+      // Built-In Single-Stroke Hershey-Style Vector Font (0..4 width x 0..6 height)
+      // =========================================================================
+      const VECTOR_FONT = {
+        A: [
+          [
+            [0, 0],
+            [2, 6],
+            [4, 0]
+          ],
+          [
+            [0.7, 2.2],
+            [3.3, 2.2]
+          ]
+        ],
+        B: [
+          [
+            [0, 0],
+            [0, 6],
+            [2.8, 6],
+            [3.8, 5.1],
+            [3.8, 3.8],
+            [2.8, 3.1],
+            [0, 3.1]
+          ],
+          [
+            [2.8, 3.1],
+            [4, 2.2],
+            [4, 0.9],
+            [2.9, 0],
+            [0, 0]
+          ]
+        ],
+        C: [
+          [
+            [4, 5.1],
+            [3, 6],
+            [1.1, 6],
+            [0, 4.9],
+            [0, 1.1],
+            [1.1, 0],
+            [3, 0],
+            [4, 0.9]
+          ]
+        ],
+        D: [
+          [
+            [0, 0],
+            [0, 6],
+            [2.5, 6],
+            [4, 4.6],
+            [4, 1.4],
+            [2.5, 0],
+            [0, 0]
+          ]
+        ],
+        E: [
+          [
+            [4, 6],
+            [0, 6],
+            [0, 0],
+            [4, 0]
+          ],
+          [
+            [0, 3.1],
+            [3.1, 3.1]
+          ]
+        ],
+        F: [
+          [
+            [0, 0],
+            [0, 6],
+            [4, 6]
+          ],
+          [
+            [0, 3.1],
+            [3.1, 3.1]
+          ]
+        ],
+        G: [
+          [
+            [4, 5.1],
+            [3, 6],
+            [1.1, 6],
+            [0, 4.9],
+            [0, 1.1],
+            [1.1, 0],
+            [3.1, 0],
+            [4, 1],
+            [4, 2.8],
+            [2.1, 2.8]
+          ]
+        ],
+        H: [
+          [
+            [0, 0],
+            [0, 6]
+          ],
+          [
+            [0, 3.1],
+            [4, 3.1]
+          ],
+          [
+            [4, 6],
+            [4, 0]
+          ]
+        ],
+        I: [
+          [
+            [0.8, 6],
+            [3.2, 6]
+          ],
+          [
+            [2, 6],
+            [2, 0]
+          ],
+          [
+            [0.8, 0],
+            [3.2, 0]
+          ]
+        ],
+        J: [
+          [
+            [1.2, 6],
+            [3.8, 6],
+            [3.8, 1.4],
+            [2.6, 0],
+            [1.1, 0],
+            [0, 1.1]
+          ]
+        ],
+        K: [
+          [
+            [0, 0],
+            [0, 6]
+          ],
+          [
+            [4, 6],
+            [0, 2.6],
+            [4, 0]
+          ]
+        ],
+        L: [
+          [
+            [0, 6],
+            [0, 0],
+            [4, 0]
+          ]
+        ],
+        M: [
+          [
+            [0, 0],
+            [0, 6],
+            [2, 2.6],
+            [4, 6],
+            [4, 0]
+          ]
+        ],
+        N: [
+          [
+            [0, 0],
+            [0, 6],
+            [4, 0],
+            [4, 6]
+          ]
+        ],
+        O: [
+          [
+            [1.1, 0],
+            [0, 1.1],
+            [0, 4.9],
+            [1.1, 6],
+            [2.9, 6],
+            [4, 4.9],
+            [4, 1.1],
+            [2.9, 0],
+            [1.1, 0]
+          ]
+        ],
+        P: [
+          [
+            [0, 0],
+            [0, 6],
+            [2.9, 6],
+            [4, 5],
+            [4, 3.7],
+            [2.9, 2.8],
+            [0, 2.8]
+          ]
+        ],
+        Q: [
+          [
+            [1.1, 0],
+            [0, 1.1],
+            [0, 4.9],
+            [1.1, 6],
+            [2.9, 6],
+            [4, 4.9],
+            [4, 1.1],
+            [2.9, 0],
+            [1.1, 0]
+          ],
+          [
+            [2.4, 1.7],
+            [4.2, -0.3]
+          ]
+        ],
+        R: [
+          [
+            [0, 0],
+            [0, 6],
+            [2.9, 6],
+            [4, 5],
+            [4, 3.7],
+            [2.9, 2.8],
+            [0, 2.8]
+          ],
+          [
+            [2.1, 2.8],
+            [4, 0]
+          ]
+        ],
+        S: [
+          [
+            [4, 5.1],
+            [3, 6],
+            [1, 6],
+            [0, 5],
+            [0, 4],
+            [1, 3.2],
+            [3, 2.8],
+            [4, 2],
+            [4, 1],
+            [3, 0],
+            [1, 0],
+            [0, 0.9]
+          ]
+        ],
+        T: [
+          [
+            [0, 6],
+            [4, 6]
+          ],
+          [
+            [2, 6],
+            [2, 0]
+          ]
+        ],
+        U: [
+          [
+            [0, 6],
+            [0, 1.2],
+            [1.1, 0],
+            [2.9, 0],
+            [4, 1.2],
+            [4, 6]
+          ]
+        ],
+        V: [
+          [
+            [0, 6],
+            [2, 0],
+            [4, 6]
+          ]
+        ],
+        W: [
+          [
+            [0, 6],
+            [0.8, 0],
+            [2, 3.4],
+            [3.2, 0],
+            [4, 6]
+          ]
+        ],
+        X: [
+          [
+            [0, 6],
+            [4, 0]
+          ],
+          [
+            [4, 6],
+            [0, 0]
+          ]
+        ],
+        Y: [
+          [
+            [0, 6],
+            [2, 3],
+            [4, 6]
+          ],
+          [
+            [2, 3],
+            [2, 0]
+          ]
+        ],
+        Z: [
+          [
+            [0, 6],
+            [4, 6],
+            [0, 0],
+            [4, 0]
+          ]
+        ],
+        0: [
+          [
+            [1.1, 0],
+            [0, 1.2],
+            [0, 4.8],
+            [1.1, 6],
+            [2.9, 6],
+            [4, 4.8],
+            [4, 1.2],
+            [2.9, 0],
+            [1.1, 0]
+          ],
+          [
+            [0.6, 1.1],
+            [3.4, 4.9]
+          ]
+        ],
+        1: [
+          [
+            [0.8, 4.8],
+            [2.1, 6],
+            [2.1, 0]
+          ],
+          [
+            [0.8, 0],
+            [3.4, 0]
+          ]
+        ],
+        2: [
+          [
+            [0, 4.9],
+            [1, 6],
+            [3, 6],
+            [4, 4.9],
+            [4, 3.8],
+            [0, 0],
+            [4, 0]
+          ]
+        ],
+        3: [
+          [
+            [0, 5.1],
+            [1, 6],
+            [3, 6],
+            [4, 5],
+            [4, 3.9],
+            [2.8, 3.1],
+            [1.5, 3.1]
+          ],
+          [
+            [2.8, 3.1],
+            [4, 2.2],
+            [4, 1],
+            [3, 0],
+            [1, 0],
+            [0, 0.9]
+          ]
+        ],
+        4: [
+          [
+            [3.2, 0],
+            [3.2, 6],
+            [0, 2],
+            [4, 2]
+          ]
+        ],
+        5: [
+          [
+            [4, 6],
+            [0.2, 6],
+            [0.2, 3.3],
+            [2.8, 3.3],
+            [4, 2.3],
+            [4, 1],
+            [2.9, 0],
+            [0.9, 0],
+            [0, 0.9]
+          ]
+        ],
+        6: [
+          [
+            [3.6, 5.4],
+            [2.7, 6],
+            [1.1, 6],
+            [0, 4.8],
+            [0, 1.1],
+            [1.1, 0],
+            [2.9, 0],
+            [4, 1.1],
+            [4, 2.3],
+            [2.9, 3.3],
+            [0, 3.3]
+          ]
+        ],
+        7: [
+          [
+            [0, 6],
+            [4, 6],
+            [1.4, 0]
+          ]
+        ],
+        8: [
+          [
+            [1, 3.1],
+            [0.1, 4],
+            [0.1, 5],
+            [1.1, 6],
+            [2.9, 6],
+            [3.9, 5],
+            [3.9, 4],
+            [3, 3.1],
+            [1, 3.1],
+            [0, 2.1],
+            [0, 1],
+            [1.1, 0],
+            [2.9, 0],
+            [4, 1],
+            [4, 2.1],
+            [3, 3.1]
+          ]
+        ],
+        9: [
+          [
+            [4, 3],
+            [1.1, 3],
+            [0, 4],
+            [0, 5],
+            [1.1, 6],
+            [2.9, 6],
+            [4, 4.9],
+            [4, 1.2],
+            [2.8, 0],
+            [1, 0],
+            [0.3, 0.6]
+          ]
+        ],
+        '-': [
+          [
+            [0.5, 3],
+            [3.5, 3]
+          ]
+        ],
+        '/': [
+          [
+            [0.4, 0],
+            [3.6, 6]
+          ]
+        ],
+        '.': [
+          [
+            [1.8, 0.1],
+            [2.2, 0.1],
+            [2.2, 0.5],
+            [1.8, 0.5],
+            [1.8, 0.1]
+          ]
+        ],
+        ':': [
+          [
+            [1.8, 1.2],
+            [2.2, 1.2],
+            [2.2, 1.6],
+            [1.8, 1.6],
+            [1.8, 1.2]
+          ],
+          [
+            [1.8, 4.2],
+            [2.2, 4.2],
+            [2.2, 4.6],
+            [1.8, 4.6],
+            [1.8, 4.2]
+          ]
+        ],
+        _: [
+          [
+            [0, 0],
+            [4, 0]
+          ]
+        ],
+        '+': [
+          [
+            [0.6, 3],
+            [3.4, 3]
+          ],
+          [
+            [2, 1.6],
+            [2, 4.4]
+          ]
+        ],
+        '!': [
+          [
+            [2, 6],
+            [2, 1.8]
+          ],
+          [
+            [1.8, 0.2],
+            [2.2, 0.2],
+            [2.2, 0.6],
+            [1.8, 0.6],
+            [1.8, 0.2]
+          ]
+        ],
+        '?': [
+          [
+            [0.4, 4.9],
+            [1.2, 6],
+            [2.9, 6],
+            [3.8, 5],
+            [3.8, 4],
+            [2, 2.8],
+            [2, 1.8]
+          ],
+          [
+            [1.8, 0.2],
+            [2.2, 0.2],
+            [2.2, 0.6],
+            [1.8, 0.6],
+            [1.8, 0.2]
+          ]
+        ],
+        '[': [
+          [
+            [3, 6],
+            [1.2, 6],
+            [1.2, 0],
+            [3, 0]
+          ]
+        ],
+        ']': [
+          [
+            [1, 6],
+            [2.8, 6],
+            [2.8, 0],
+            [1, 0]
+          ]
+        ],
+        '(': [
+          [
+            [3, 6],
+            [1.6, 4.5],
+            [1.6, 1.5],
+            [3, 0]
+          ]
+        ],
+        ')': [
+          [
+            [1, 6],
+            [2.4, 4.5],
+            [2.4, 1.5],
+            [1, 0]
+          ]
+        ],
+        '=': [
+          [
+            [0.5, 4],
+            [3.5, 4]
+          ],
+          [
+            [0.5, 2],
+            [3.5, 2]
+          ]
+        ],
+        '#': [
+          [
+            [1.2, 0.5],
+            [1.6, 5.5]
+          ],
+          [
+            [2.6, 0.5],
+            [3, 5.5]
+          ],
+          [
+            [0.4, 2],
+            [3.6, 2]
+          ],
+          [
+            [0.5, 4],
+            [3.7, 4]
+          ]
+        ],
+        '@': [
+          [
+            [3.8, 1],
+            [2.8, 0],
+            [1, 0],
+            [0, 1.2],
+            [0, 4.8],
+            [1.1, 6],
+            [3, 6],
+            [4, 4.8],
+            [4, 2.3],
+            [3.1, 1.8],
+            [2.5, 2.3],
+            [2.5, 4.1],
+            [1.4, 4.1],
+            [1.1, 2.4],
+            [2.5, 2.3]
+          ]
+        ],
+        ',': [
+          [
+            [2.2, 0.6],
+            [2.0, 0.2],
+            [1.4, -0.6]
+          ]
+        ],
+        ';': [
+          [
+            [1.8, 3.8],
+            [2.2, 3.8],
+            [2.2, 4.2],
+            [1.8, 4.2],
+            [1.8, 3.8]
+          ],
+          [
+            [2.2, 1.2],
+            [2.0, 0.8],
+            [1.4, 0.0]
+          ]
+        ],
+        "'": [
+          [
+            [2.1, 6.0],
+            [1.9, 4.5]
+          ]
+        ],
+        ' ': []
+      };
+
+      // =========================================================================
+      // Engine 3 Corpus: Same-Origin Host Writeup Reader
+      // =========================================================================
+      const FALLBACK_CORPUS =
+        'SAME-ORIGIN POLICY ENFORCES STRICT ISOLATION BETWEEN BROWSER CONTEXTS. ' +
+        'CONTENT SECURITY POLICY NONCES AND TRUSTED TYPES PREVENT DOM XSS INJECTION. ' +
+        'CROSS-ORIGIN OPENER POLICY AND SPECTRE MITIGATIONS PROTECT PROCESS MEMORY. ' +
+        'TIMING SIDE CHANNELS, CACHE PROBES, AND POSTMESSAGE ORIGIN CHECKS DEFINE WEB SECURITY. ';
+
+      const rfCorpus = {
+        fromHost: false,
+        title: 'INFOSEC VECTOR FEED',
+        text: FALLBACK_CORPUS,
+        bytes: new TextEncoder().encode(FALLBACK_CORPUS),
+        words: [],
+        tickerA: '',
+        tickerB: ''
+      };
+
+      function refreshWriteupCorpus() {
+        let extracted = '';
+        let hostTitle = '';
+        let fromHost = false;
+        try {
+          if (window.parent && window.parent !== window) {
+            const doc = window.parent.document;
+            const h1 = doc.querySelector('h1');
+            if (h1) {
+              hostTitle = (h1.textContent || '')
+                .replace(/\s+/g, ' ')
+                .trim()
+                .slice(0, 42);
+            } else if (doc.title) {
+              hostTitle = doc.title.replace(/\s+/g, ' ').trim().slice(0, 42);
+            }
+            const el = doc.querySelector('#content') || doc.body;
+            if (el) {
+              const raw = (el.innerText || el.textContent || '')
+                .replace(/\s+/g, ' ')
+                .trim();
+              if (raw.length > 24) {
+                extracted = raw.slice(0, 6000);
+                fromHost = true;
+              }
+            }
+          }
+        } catch (e) {}
+
+        const text = fromHost ? extracted : FALLBACK_CORPUS;
+        rfCorpus.fromHost = fromHost;
+        rfCorpus.text = text;
+        rfCorpus.bytes = new TextEncoder().encode(text);
+
+        // Clean readable uppercase sentences for Hershey CRT vector typography
+        const cleanSent = text
+          .toUpperCase()
+          .replace(/[^A-Z0-9:/._\-+#@!?()\[\]=,;' ]+/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        const words = cleanSent
+          .split(' ')
+          .filter((w) => w.length >= 1 && w.length <= 24);
+        rfCorpus.words =
+          words.length > 6
+            ? words.slice(0, 220)
+            : FALLBACK_CORPUS.trim().split(' ');
+
+        const cleanTitle = (hostTitle || 'RF WRITEUP TELEMETRY')
+          .toUpperCase()
+          .replace(/[^A-Z0-9:/._\-+#@!?()\[\]=,;' ]+/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        rfCorpus.title = cleanTitle || 'RF WRITEUP TELEMETRY';
+
+        const joinedA = rfCorpus.words.slice(0, 140).join(' ') + '   ---   ';
+        const half = Math.max(1, Math.floor(rfCorpus.words.length / 2));
+        const rotWords = rfCorpus.words
+          .slice(half)
+          .concat(rfCorpus.words.slice(0, half));
+        const joinedB = rotWords.slice(0, 140).join(' ') + '   ---   ';
+        rfCorpus.tickerA = joinedA;
+        rfCorpus.tickerB = joinedB;
+      }
+      refreshWriteupCorpus();
+      setTimeout(() => {
+        refreshWriteupCorpus();
+        if (state.engine === 2) syncContextTools();
+      }, 1200);
+
+      // =========================================================================
+      // Engine 2: RK4 Strange Attractors (Peer-Reviewed Chaos Systems)
+      // =========================================================================
+      const ATTRACTORS = {
+        lorenz: {
+          label: 'LORENZ',
+          init: [-8.0, 8.0, 27.0],
+          dt: 0.0055,
+          warmup: 1400,
+          swapYZ: true,
+          baseRotY: 0.06,
+          baseRotX: 0.14,
+          lyap: 0.906,
+          dky: 2.06,
+          paramStr(mod) {
+            const rho = 28.0 + (mod - 0.35) * 9.0;
+            return 'σ=10 ρ=' + rho.toFixed(1) + ' β=8/3';
+          },
+          deriv(x, y, z, mod) {
+            const sigma = 10.0;
+            const rho = 28.0 + (mod - 0.35) * 9.0; // 28.0 at default mod=0.35
+            const beta = 8.0 / 3.0;
+            return [sigma * (y - x), x * (rho - z) - y, x * y - beta * z];
+          }
+        },
+        aizawa: {
+          label: 'AIZAWA',
+          init: [0.1, 0.0, 0.0],
+          dt: 0.01,
+          warmup: 1200,
+          swapYZ: true,
+          baseRotY: 0.38,
+          baseRotX: 0.24,
+          lyap: 0.14,
+          dky: 2.09,
+          paramStr(mod) {
+            const a = 0.95 + (mod - 0.35) * 0.08;
+            return 'a=' + a.toFixed(2) + ' b=0.7 d=3.5';
+          },
+          deriv(x, y, z, mod) {
+            const a = 0.95 + (mod - 0.35) * 0.08;
+            const b = 0.7;
+            const c = 0.6;
+            const d = 3.5;
+            const e = 0.25;
+            const f = 0.1;
+            return [
+              (z - b) * x - d * y,
+              d * x + (z - b) * y,
+              c +
+                a * z -
+                (z * z * z) / 3.0 -
+                (x * x + y * y) * (1.0 + e * z) +
+                f * z * x * x * x
+            ];
+          }
+        },
+        rossler: {
+          label: 'RÖSSLER',
+          init: [0.2, 0.2, 0.2],
+          dt: 0.026,
+          warmup: 1400,
+          swapYZ: true,
+          baseRotY: 0.55,
+          baseRotX: 0.26,
+          lyap: 0.071,
+          dky: 2.01,
+          paramStr(mod) {
+            const c = 5.7 + (mod - 0.35) * 1.8;
+            return 'a=0.2 b=0.2 c=' + c.toFixed(2);
+          },
+          deriv(x, y, z, mod) {
+            const a = 0.2;
+            const b = 0.2;
+            const c = 5.7 + (mod - 0.35) * 1.8;
+            return [-y - z, x + a * y, b + z * (x - c)];
+          }
+        },
+        halvorsen: {
+          label: 'HALVORSEN',
+          init: [-1.48, -1.51, 2.04],
+          dt: 0.005,
+          warmup: 1200,
+          swapYZ: false,
+          baseRotY: 0.62,
+          baseRotX: 0.3,
+          lyap: 0.79,
+          dky: 2.16,
+          paramStr(mod) {
+            const a = 1.4 + (mod - 0.35) * 0.4;
+            return 'a=' + a.toFixed(2);
+          },
+          deriv(x, y, z, mod) {
+            const a = 1.4 + (mod - 0.35) * 0.4;
+            return [
+              -a * x - 4.0 * y - 4.0 * z - y * y,
+              -a * y - 4.0 * z - 4.0 * x - z * z,
+              -a * z - 4.0 * x - 4.0 * y - x * x
+            ];
+          }
+        },
+        thomas: {
+          label: 'THOMAS',
+          init: [1.1, 1.1, -0.01],
+          dt: 0.06,
+          warmup: 1200,
+          swapYZ: false,
+          baseRotY: 0.52,
+          baseRotX: 0.24,
+          lyap: 0.036,
+          dky: 2.06,
+          paramStr(mod) {
+            const b = 0.19 - (mod - 0.35) * 0.035;
+            return 'b=' + b.toFixed(3);
+          },
+          deriv(x, y, z, mod) {
+            const b = 0.19 - (mod - 0.35) * 0.035;
+            return [
+              Math.sin(y) - b * x,
+              Math.sin(z) - b * y,
+              Math.sin(x) - b * z
+            ];
+          }
+        },
+        dadras: {
+          label: 'DADRAS',
+          init: [1.1, 2.1, -2.0],
+          dt: 0.008,
+          warmup: 1200,
+          swapYZ: false,
+          baseRotY: 0.42,
+          baseRotX: 0.2,
+          lyap: 2.1,
+          dky: 2.21,
+          paramStr(mod) {
+            const a = 3.0 + (mod - 0.35) * 0.4;
+            const e = 9.0 + (mod - 0.35) * 1.0;
+            return 'a=' + a.toFixed(2) + ' e=' + e.toFixed(1);
+          },
+          deriv(x, y, z, mod) {
+            const a = 3.0 + (mod - 0.35) * 0.4;
+            const b = 2.7;
+            const c = 1.7;
+            const d = 2.0;
+            const e = 9.0 + (mod - 0.35) * 1.0;
+            return [
+              y - a * x + b * y * z,
+              c * y - x * z + z,
+              d * x * y - e * z
+            ];
+          }
+        }
+      };
+
+      const ATTRACTOR_MAX_PTS = 1800;
+      const ATTRACTOR_CAL_STEPS = 4000;
+      const calBuf = new Float32Array(ATTRACTOR_CAL_STEPS * 3);
+      const calRadii = new Float32Array(ATTRACTOR_CAL_STEPS);
+
+      const rk4State = {
+        key: '',
+        lastMod: 0.35,
+        x: -8.0,
+        y: 8.0,
+        z: 27.0,
+        pts: new Float32Array(ATTRACTOR_MAX_PTS * 3),
+        head: 0,
+        count: 0,
+        center: [0, 0, 26],
+        scale: 0.038,
+        rotY: 0.44,
+        rotX: 0.16
+      };
+
+      function rk4Advance(spec, x, y, z, mod, h) {
+        const k1 = spec.deriv(x, y, z, mod);
+        const k2 = spec.deriv(
+          x + 0.5 * h * k1[0],
+          y + 0.5 * h * k1[1],
+          z + 0.5 * h * k1[2],
+          mod
+        );
+        const k3 = spec.deriv(
+          x + 0.5 * h * k2[0],
+          y + 0.5 * h * k2[1],
+          z + 0.5 * h * k2[2],
+          mod
+        );
+        const k4 = spec.deriv(x + h * k3[0], y + h * k3[1], z + h * k3[2], mod);
+        let nx = x + (h / 6.0) * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]);
+        let ny = y + (h / 6.0) * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]);
+        let nz = z + (h / 6.0) * (k1[2] + 2 * k2[2] + 2 * k3[2] + k4[2]);
+        if (
+          !Number.isFinite(nx) ||
+          !Number.isFinite(ny) ||
+          !Number.isFinite(nz) ||
+          nx * nx + ny * ny + nz * nz > 1e6
+        ) {
+          nx = spec.init[0] + (Math.random() - 0.5) * 0.05;
+          ny = spec.init[1] + (Math.random() - 0.5) * 0.05;
+          nz = spec.init[2] + (Math.random() - 0.5) * 0.05;
+        }
+        return [nx, ny, nz];
+      }
+
+      function rk4Step(spec, mod, h) {
+        const nxt = rk4Advance(
+          spec,
+          rk4State.x,
+          rk4State.y,
+          rk4State.z,
+          mod,
+          h
+        );
+        rk4State.x = nxt[0];
+        rk4State.y = nxt[1];
+        rk4State.z = nxt[2];
+      }
+
+      function calibrateAttractorBounds(spec, mod, seedRing) {
+        let sx = seedRing ? spec.init[0] : rk4State.x;
+        let sy = seedRing ? spec.init[1] : rk4State.y;
+        let sz = seedRing ? spec.init[2] : rk4State.z;
+
+        const warm = seedRing ? spec.warmup : 400;
+        for (let i = 0; i < warm; i++) {
+          const nxt = rk4Advance(spec, sx, sy, sz, mod, spec.dt);
+          sx = nxt[0];
+          sy = nxt[1];
+          sz = nxt[2];
+        }
+
+        let minX = Infinity,
+          maxX = -Infinity;
+        let minY = Infinity,
+          maxY = -Infinity;
+        let minZ = Infinity,
+          maxZ = -Infinity;
+        let sumX = 0,
+          sumY = 0,
+          sumZ = 0;
+
+        const fillStart = ATTRACTOR_CAL_STEPS - ATTRACTOR_MAX_PTS;
+        for (let i = 0; i < ATTRACTOR_CAL_STEPS; i++) {
+          const nxt = rk4Advance(spec, sx, sy, sz, mod, spec.dt);
+          sx = nxt[0];
+          sy = nxt[1];
+          sz = nxt[2];
+
+          const ci = i * 3;
+          calBuf[ci] = sx;
+          calBuf[ci + 1] = sy;
+          calBuf[ci + 2] = sz;
+
+          if (sx < minX) minX = sx;
+          if (sx > maxX) maxX = sx;
+          if (sy < minY) minY = sy;
+          if (sy > maxY) maxY = sy;
+          if (sz < minZ) minZ = sz;
+          if (sz > maxZ) maxZ = sz;
+          sumX += sx;
+          sumY += sy;
+          sumZ += sz;
+
+          if (seedRing && i >= fillStart) {
+            const ri = (i - fillStart) * 3;
+            rk4State.pts[ri] = sx;
+            rk4State.pts[ri + 1] = sy;
+            rk4State.pts[ri + 2] = sz;
+          }
+        }
+
+        const invN = 1.0 / ATTRACTOR_CAL_STEPS;
+        const cX = 0.65 * 0.5 * (minX + maxX) + 0.35 * (sumX * invN);
+        const cY = 0.65 * 0.5 * (minY + maxY) + 0.35 * (sumY * invN);
+        const cZ = 0.65 * 0.5 * (minZ + maxZ) + 0.35 * (sumZ * invN);
+
+        for (let i = 0; i < ATTRACTOR_CAL_STEPS; i++) {
+          const ci = i * 3;
+          const dx = calBuf[ci] - cX;
+          const dy = calBuf[ci + 1] - cY;
+          const dz = calBuf[ci + 2] - cZ;
+          calRadii[i] = Math.hypot(dx, dy, dz);
+        }
+        calRadii.sort();
+        const r96 = calRadii[Math.floor(ATTRACTOR_CAL_STEPS * 0.96)];
+        const maxR = Math.max(r96, 1e-4);
+
+        rk4State.center = [cX, cY, cZ];
+        rk4State.scale = 0.96 / maxR;
+        rk4State.lastMod = mod;
+
+        if (seedRing) {
+          rk4State.x = sx;
+          rk4State.y = sy;
+          rk4State.z = sz;
+          rk4State.head = 0;
+          rk4State.count = ATTRACTOR_MAX_PTS;
+        }
+      }
+
+      function initAttractor(key, mod) {
+        const spec = ATTRACTORS[key] || ATTRACTORS.lorenz;
+        rk4State.key = key;
+        rk4State.rotY = spec.baseRotY;
+        rk4State.rotX = spec.baseRotX;
+        calibrateAttractorBounds(spec, mod, true);
+      }
+
+      // =========================================================================
+      // Engine 1 Mathematical XY Path Generator (used for visual + stereo audio!)
+      // =========================================================================
+      const XY_BUF_N = 1024;
+      const xyPathX = new Float32Array(XY_BUF_N);
+      const xyPathY = new Float32Array(XY_BUF_N);
+
+      function generateXYWaveform(presetId, t, pA, pB, pC, outX, outY, count) {
+        const tiltX = (pointer.y - 0.5) * 1.4;
+        const tiltY = (pointer.x - 0.5) * 1.8;
+        const rotRate = reducedMotion ? 0.18 : 0.35 + pC * 1.35;
+        const modDepth = pB;
+
+        if (presetId === 'tesseract') {
+          // 4D hypercube rotated simultaneously in XW, YZ, ZW, XZ planes
+          const aXW = t * rotRate * 0.72 + tiltY * 0.5;
+          const aYZ = t * rotRate * 0.48 + tiltX * 0.7;
+          const aZW = t * rotRate * 0.39;
+          const aXZ = t * rotRate * 0.31 + tiltY * 0.9;
+
+          const cXW = Math.cos(aXW),
+            sXW = Math.sin(aXW);
+          const cYZ = Math.cos(aYZ),
+            sYZ = Math.sin(aYZ);
+          const cZW = Math.cos(aZW),
+            sZW = Math.sin(aZW);
+          const cXZ = Math.cos(aXZ),
+            sXZ = Math.sin(aXZ);
+
+          const projX = new Float32Array(16);
+          const projY = new Float32Array(16);
+          for (let i = 0; i < 16; i++) {
+            const v = TESSERACT_VERTS[i];
+            let x = v[0],
+              y = v[1],
+              z = v[2],
+              w = v[3];
+            // XW rotation
+            let nx = x * cXW - w * sXW;
+            let nw = x * sXW + w * cXW;
+            x = nx;
+            w = nw;
+            // ZW rotation
+            let nz = z * cZW - w * sZW;
+            nw = z * sZW + w * cZW;
+            z = nz;
+            w = nw;
+            // YZ rotation
+            let ny = y * cYZ - z * sYZ;
+            nz = y * sYZ + z * cYZ;
+            y = ny;
+            z = nz;
+            // XZ rotation
+            nx = x * cXZ - z * sXZ;
+            nz = x * sXZ + z * cXZ;
+            x = nx;
+            z = nz;
+
+            // 4D -> 3D -> 2D dual perspective projection
+            const p4 = 1.0 / (2.75 - w * 0.62);
+            const x3 = x * p4;
+            const y3 = y * p4;
+            const z3 = z * p4;
+            const p3 = 1.65 / (2.6 - z3 * 0.65);
+            projX[i] = x3 * p3 * 1.15;
+            projY[i] = y3 * p3 * 1.15;
+          }
+
+          const edges = TESSERACT_TOUR.length - 1; // 32 exact Eulerian edges
+          for (let i = 0; i < count; i++) {
+            const u = (i / count) * edges;
+            const e = Math.min(edges - 1, u | 0);
+            const fRaw = u - e;
+            // Slight smoothstep corner dwell emulating real analog DAC slew
+            const f =
+              fRaw * 0.72 + (3 * fRaw * fRaw - 2 * fRaw * fRaw * fRaw) * 0.28;
+            const v0 = TESSERACT_TOUR[e];
+            const v1 = TESSERACT_TOUR[e + 1];
+            let px = projX[v0] + (projX[v1] - projX[v0]) * f;
+            let py = projY[v0] + (projY[v1] - projY[v0]) * f;
+            if (modDepth > 0.26) {
+              const rip = Math.sin(fRaw * Math.PI) * (modDepth - 0.26) * 0.22;
+              const ang = u * 2.5 + t * 3.0;
+              px += Math.cos(ang) * rip;
+              py += Math.sin(ang) * rip;
+            }
+            outX[i] = px;
+            outY[i] = py;
+          }
+          return;
+        }
+
+        if (presetId === 'torus') {
+          const p = 3;
+          const q = 5;
+          const ay = t * rotRate * 0.62 + tiltY * 1.1;
+          const ax = t * rotRate * 0.38 + tiltX * 1.1;
+          const cy = Math.cos(ay),
+            sy = Math.sin(ay);
+          const cx = Math.cos(ax),
+            sx = Math.sin(ax);
+          const braid = 0.24 + modDepth * 0.34;
+
+          for (let i = 0; i < count; i++) {
+            const th = (i / count) * Math.PI * 2.0;
+            const r = 0.62 + braid * Math.cos(q * th + t * 0.4);
+            let x = r * Math.cos(p * th);
+            let y = r * Math.sin(p * th);
+            let z = braid * Math.sin(q * th + t * 0.4);
+            if (modDepth > 0.02) {
+              const hf = 0.12 * modDepth;
+              x += hf * Math.cos((p + q * 2) * th);
+              y += hf * Math.sin((p + q * 2) * th);
+            }
+            // Rotate 3D
+            const rx = x * cy + z * sy;
+            const rz1 = -x * sy + z * cy;
+            const ry = y * cx - rz1 * sx;
+            const rz = y * sx + rz1 * cx;
+            const persp = 1.95 / (2.4 - rz * 0.55);
+            outX[i] = rx * persp * 0.92;
+            outY[i] = ry * persp * 0.92;
+          }
+          return;
+        }
+
+        if (presetId === 'lissajous') {
+          // Coupled FM/AM Lissajous Rose with wavefolding
+          const ratios = [
+            [3, 2],
+            [4, 3],
+            [5, 4],
+            [7, 5],
+            [5, 3]
+          ];
+          const rIdx = Math.min(
+            ratios.length - 1,
+            Math.floor(pA * ratios.length)
+          );
+          const fx = ratios[rIdx][0];
+          const fy = ratios[rIdx][1];
+          const phase =
+            t * (reducedMotion ? 0.35 : 0.7 + pC * 2.2) + tiltY * 2.0;
+          const fmIdx = modDepth * 2.4;
+          const fold = 1.0 + modDepth * 1.45;
+          const amDepth = 0.18 + Math.abs(tiltX) * 0.25;
+
+          for (let i = 0; i < count; i++) {
+            const th = (i / count) * Math.PI * 2.0;
+            const env =
+              1.0 - amDepth * 0.5 * (1.0 - Math.cos(2.0 * th + t * 0.9));
+            const fm = fmIdx * Math.sin((fx + fy) * th - phase * 0.5);
+            let x = Math.sin(fx * th + fm + tiltX) * env;
+            let y = Math.cos(fy * th + phase + fm * 0.7) * env;
+            if (modDepth > 0.1) {
+              x = Math.sin(x * fold * 1.25);
+              y = Math.sin(y * fold * 1.25);
+            }
+            outX[i] = x * 0.92;
+            outY[i] = y * 0.86;
+          }
+          return;
+        }
+
+        if (presetId === 'helix') {
+          const ay = t * rotRate * 0.85 + tiltY * 1.4;
+          const ax = 0.28 + tiltX * 0.9;
+          const cy = Math.cos(ay),
+            sy = Math.sin(ay);
+          const cx = Math.cos(ax),
+            sx = Math.sin(ax);
+          const turns = 2.5 + modDepth * 2.0;
+          const rungs = 12;
+          // Continuous beam path: strand A up -> rungs & strand B down
+          const segA = Math.floor(count * 0.36);
+          const segB = Math.floor(count * 0.36);
+          const segR = count - segA - segB;
+          const ptsPerRung = Math.max(4, Math.floor(segR / rungs));
+
+          const project3 = (x, y, z, idx) => {
+            const rx = x * cy + z * sy;
+            const rz1 = -x * sy + z * cy;
+            const ry = y * cx - rz1 * sx;
+            const rz = y * sx + rz1 * cx;
+            const persp = 1.9 / (2.5 - rz * 0.55);
+            outX[idx] = rx * persp;
+            outY[idx] = ry * persp;
+          };
+
+          let k = 0;
+          for (let i = 0; i < segA && k < count; i++, k++) {
+            const u = i / segA;
+            const a = u * Math.PI * 2.0 * turns + t * 0.8;
+            project3(
+              Math.cos(a) * 0.42,
+              (u - 0.5) * 1.65,
+              Math.sin(a) * 0.42,
+              k
+            );
+          }
+          for (let i = 0; i < segB && k < count; i++, k++) {
+            const u = 1.0 - i / segB;
+            const a = u * Math.PI * 2.0 * turns + Math.PI + t * 0.8;
+            project3(
+              Math.cos(a) * 0.42,
+              (u - 0.5) * 1.65,
+              Math.sin(a) * 0.42,
+              k
+            );
+          }
+          for (let r = 0; r < rungs && k < count; r++) {
+            const u = (r + 0.5) / rungs;
+            const a1 = u * Math.PI * 2.0 * turns + t * 0.8;
+            const a2 = a1 + Math.PI;
+            const y = (u - 0.5) * 1.65;
+            const x1 = Math.cos(a1) * 0.42,
+              z1 = Math.sin(a1) * 0.42;
+            const x2 = Math.cos(a2) * 0.42,
+              z2 = Math.sin(a2) * 0.42;
+            const dir = r & 1 ? 1 : 0;
+            for (let s = 0; s < ptsPerRung && k < count; s++, k++) {
+              const f = dir ? s / (ptsPerRung - 1) : 1.0 - s / (ptsPerRung - 1);
+              project3(x1 + (x2 - x1) * f, y, z1 + (z2 - z1) * f, k);
+            }
+          }
+          while (k < count) {
+            outX[k] = outX[k - 1];
+            outY[k] = outY[k - 1];
+            k++;
+          }
+          return;
+        }
+
+        // 'sphere': Orbital Planetoid / Latitude-Longitude Cage + Tilted Ring
+        const ay = t * rotRate * 0.6 + tiltY * 1.3;
+        const ax = 0.35 + tiltX * 1.0;
+        const cy = Math.cos(ay),
+          sy = Math.sin(ay);
+        const cx = Math.cos(ax),
+          sx = Math.sin(ax);
+        const projectS = (x, y, z, idx) => {
+          const rx = x * cy + z * sy;
+          const rz1 = -x * sy + z * cy;
+          const ry = y * cx - rz1 * sx;
+          const rz = y * sx + rz1 * cx;
+          const persp = 1.9 / (2.5 - rz * 0.55);
+          outX[idx] = rx * persp;
+          outY[idx] = ry * persp;
+        };
+
+        const ringsLat = 4;
+        const ringsLon = 4;
+        const totalLoops = ringsLat + ringsLon + 1; // +1 orbital ring
+        const perLoop = Math.floor(count / totalLoops);
+        let idx = 0;
+
+        // Latitude rings
+        for (let l = 0; l < ringsLat; l++) {
+          const phi = ((l + 1) / (ringsLat + 1) - 0.5) * Math.PI * 0.82;
+          const rad = Math.cos(phi) * 0.62;
+          const y = Math.sin(phi) * 0.62;
+          for (let s = 0; s < perLoop && idx < count; s++, idx++) {
+            const th = (s / perLoop) * Math.PI * 2.0;
+            projectS(Math.cos(th) * rad, y, Math.sin(th) * rad, idx);
+          }
+        }
+        // Longitude meridians
+        for (let m = 0; m < ringsLon; m++) {
+          const lon = (m / ringsLon) * Math.PI;
+          const cl = Math.cos(lon),
+            sl = Math.sin(lon);
+          for (let s = 0; s < perLoop && idx < count; s++, idx++) {
+            const th = (s / perLoop) * Math.PI * 2.0;
+            const r = 0.62 * Math.cos(th);
+            projectS(r * cl, 0.62 * Math.sin(th), r * sl, idx);
+          }
+        }
+        // Tilted planetary orbital ring with harmonic modulation
+        const rem = count - idx;
+        const tiltOrb = 0.42 + modDepth * 0.5;
+        const ct = Math.cos(tiltOrb),
+          st = Math.sin(tiltOrb);
+        for (let s = 0; s < rem; s++, idx++) {
+          const th = (s / rem) * Math.PI * 2.0 + t * 0.5;
+          const rad = 0.96 + modDepth * 0.08 * Math.sin(th * 6.0);
+          const x = Math.cos(th) * rad;
+          const z0 = Math.sin(th) * rad;
+          const y = -z0 * st;
+          const z = z0 * ct;
+          projectS(x, y, z, idx);
+        }
+      }
+
+      // =========================================================================
+      // Live Web Audio Stereo XY Synthesizer & Microphone Manager (Muted Default!)
+      // =========================================================================
+      const AUDIO_FFT = 2048;
+      const audio = {
+        on: false,
+        ctx: null,
+        master: null,
+        filterL: null,
+        filterR: null,
+        shaperL: null,
+        shaperR: null,
+        merger: null,
+        splitter: null,
+        analyserL: null,
+        analyserR: null,
+        bufL: new Float32Array(AUDIO_FFT),
+        bufR: new Float32Array(AUDIO_FFT),
+        // Active looping stereo wavetable slot (A/B click-free crossfade)
+        slot: 0,
+        srcA: null,
+        gainA: null,
+        srcB: null,
+        gainB: null,
+        lastSynthSwap: 0,
+        phaseAccum: 0,
+        lastPhaseTime: 0,
+        lastFreqHz: 110,
+        // Pure FM quadrature oscillators for Lissajous / RF / Timebase
+        fmActive: false,
+        oscX: null,
+        oscY: null,
+        oscMod: null,
+        modGainX: null,
+        modGainY: null,
+        fmGainX: null,
+        fmGainY: null,
+        // Microphone capture (Engine 4 Live Mic opt-in)
+        micStream: null,
+        micSource: null,
+        micAnalyser: null,
+        micBuf: new Float32Array(AUDIO_FFT),
+        micStatus: 'IDLE', // IDLE | REQUESTING | LIVE | DENIED | UNAVAILABLE
+        micMsg: ''
+      };
+
+      function makeWavefoldCurve(foldAmount) {
+        const n = 512;
+        const curve = new Float32Array(n);
+        const k = 1.0 + foldAmount * 2.2;
+        for (let i = 0; i < n; i++) {
+          const x = (i / (n - 1)) * 2.0 - 1.0;
+          // Smooth tube saturation blending into gentle sinusoidal wavefolder
+          const folded = Math.sin(x * k * 1.45) * 0.85;
+          const sat = Math.tanh(x * 1.35);
+          curve[i] =
+            sat * (1.0 - foldAmount * 0.7) + folded * (foldAmount * 0.7);
+        }
+        return curve;
+      }
+
+      function ensureAudioContext() {
+        if (audio.ctx) return audio.ctx;
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        const ctx = new AC();
+        audio.ctx = ctx;
+
+        // Stereo processing chain: (L,R) -> Shaper -> Warm Lowpass -> Merger -> AnalyserSplitter & Master
+        audio.shaperL = ctx.createWaveShaper();
+        audio.shaperR = ctx.createWaveShaper();
+        audio.shaperL.oversample = '2x';
+        audio.shaperR.oversample = '2x';
+        const baseCurve = makeWavefoldCurve(0.2);
+        audio.shaperL.curve = baseCurve;
+        audio.shaperR.curve = baseCurve;
+
+        audio.filterL = ctx.createBiquadFilter();
+        audio.filterR = ctx.createBiquadFilter();
+        audio.filterL.type = 'lowpass';
+        audio.filterR.type = 'lowpass';
+        audio.filterL.frequency.value = 6800;
+        audio.filterR.frequency.value = 6800;
+
+        audio.merger = ctx.createChannelMerger(2);
+        audio.splitter = ctx.createChannelSplitter(2);
+        audio.analyserL = ctx.createAnalyser();
+        audio.analyserR = ctx.createAnalyser();
+        audio.analyserL.fftSize = AUDIO_FFT;
+        audio.analyserR.fftSize = AUDIO_FFT;
+        audio.analyserL.smoothingTimeConstant = 0.0;
+        audio.analyserR.smoothingTimeConstant = 0.0;
+
+        audio.master = ctx.createGain();
+        audio.master.gain.value = 0.0;
+
+        audio.shaperL.connect(audio.filterL);
+        audio.shaperR.connect(audio.filterR);
+        audio.filterL.connect(audio.merger, 0, 0);
+        audio.filterR.connect(audio.merger, 0, 1);
+
+        // Tap stereo into dual live analysers (feeds CRT directly!)
+        audio.merger.connect(audio.splitter);
+        audio.splitter.connect(audio.analyserL, 0);
+        audio.splitter.connect(audio.analyserR, 1);
+
+        audio.merger.connect(audio.master);
+        audio.master.connect(ctx.destination);
+
+        // Crossfade gains for stereo wavetable synthesis
+        audio.gainA = ctx.createGain();
+        audio.gainB = ctx.createGain();
+        audio.gainA.gain.value = 0.0;
+        audio.gainB.gain.value = 0.0;
+        const wavSplitA = ctx.createChannelSplitter(2);
+        const wavSplitB = ctx.createChannelSplitter(2);
+        audio.gainA.connect(wavSplitA);
+        audio.gainB.connect(wavSplitB);
+        wavSplitA.connect(audio.shaperL, 0);
+        wavSplitA.connect(audio.shaperR, 1);
+        wavSplitB.connect(audio.shaperL, 0);
+        wavSplitB.connect(audio.shaperR, 1);
+
+        // Native quadrature FM oscillator bank (for Lissajous / RF / Timebase)
+        audio.fmGainX = ctx.createGain();
+        audio.fmGainY = ctx.createGain();
+        audio.fmGainX.gain.value = 0.0;
+        audio.fmGainY.gain.value = 0.0;
+        audio.fmGainX.connect(audio.shaperL);
+        audio.fmGainY.connect(audio.shaperR);
+
+        audio.oscX = ctx.createOscillator();
+        audio.oscY = ctx.createOscillator();
+        audio.oscMod = ctx.createOscillator();
+        // Cosine PeriodicWave for quadrature Y oscillator
+        const real = new Float32Array([0, 1]);
+        const imag = new Float32Array([0, 0]);
+        audio.oscY.setPeriodicWave(ctx.createPeriodicWave(real, imag));
+        audio.oscX.type = 'sine';
+        audio.oscMod.type = 'sine';
+
+        audio.modGainX = ctx.createGain();
+        audio.modGainY = ctx.createGain();
+        audio.modGainX.gain.value = 0.0;
+        audio.modGainY.gain.value = 0.0;
+
+        audio.oscMod.connect(audio.modGainX);
+        audio.oscMod.connect(audio.modGainY);
+        audio.modGainX.connect(audio.oscX.frequency);
+        audio.modGainY.connect(audio.oscY.frequency);
+        audio.oscX.connect(audio.fmGainX);
+        audio.oscY.connect(audio.fmGainY);
+
+        audio.oscX.start();
+        audio.oscY.start();
+        audio.oscMod.start();
+
+        return ctx;
+      }
+
+      let lastFoldValue = -1;
+      function updateWavefolder(modAmt) {
+        if (!audio.ctx || Math.abs(modAmt - lastFoldValue) < 0.04) return;
+        lastFoldValue = modAmt;
+        const c = makeWavefoldCurve(modAmt);
+        audio.shaperL.curve = c;
+        audio.shaperR.curve = c;
+      }
+
+      function swapStereoWavetable(xArr, yArr, count, freqHz) {
+        if (!audio.ctx || !audio.on) return;
+        const ctx = audio.ctx;
+        const now = ctx.currentTime;
+        const buf = ctx.createBuffer(2, count, ctx.sampleRate);
+        const ch0 = buf.getChannelData(0);
+        const ch1 = buf.getChannelData(1);
+        for (let i = 0; i < count; i++) {
+          ch0[i] = clamp(xArr[i] * 0.72, -0.95, 0.95);
+          ch1[i] = clamp(yArr[i] * 0.72, -0.95, 0.95);
+        }
+
+        const rate = clamp((freqHz * count) / ctx.sampleRate, 0.15, 24.0);
+        if (audio.lastPhaseTime > 0) {
+          audio.phaseAccum =
+            (audio.phaseAccum +
+              (now - audio.lastPhaseTime) * audio.lastFreqHz) %
+            1.0;
+        }
+        audio.lastPhaseTime = now;
+        audio.lastFreqHz = freqHz;
+        const startOffset = (audio.phaseAccum % 1.0) * buf.duration;
+
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        src.playbackRate.value = rate;
+
+        const xfade = 0.045;
+        if (audio.slot === 0) {
+          if (audio.srcA) {
+            try {
+              audio.srcA.stop(now + xfade + 0.02);
+            } catch (e) {}
+          }
+          src.connect(audio.gainA);
+          src.start(now, startOffset);
+          audio.gainA.gain.cancelScheduledValues(now);
+          audio.gainA.gain.setValueAtTime(audio.gainA.gain.value, now);
+          audio.gainA.gain.linearRampToValueAtTime(0.85, now + xfade);
+          audio.gainB.gain.cancelScheduledValues(now);
+          audio.gainB.gain.setValueAtTime(audio.gainB.gain.value, now);
+          audio.gainB.gain.linearRampToValueAtTime(0.0, now + xfade);
+          audio.srcA = src;
+          audio.slot = 1;
+        } else {
+          if (audio.srcB) {
+            try {
+              audio.srcB.stop(now + xfade + 0.02);
+            } catch (e) {}
+          }
+          src.connect(audio.gainB);
+          src.start(now, startOffset);
+          audio.gainB.gain.cancelScheduledValues(now);
+          audio.gainB.gain.setValueAtTime(audio.gainB.gain.value, now);
+          audio.gainB.gain.linearRampToValueAtTime(0.85, now + xfade);
+          audio.gainA.gain.cancelScheduledValues(now);
+          audio.gainA.gain.setValueAtTime(audio.gainA.gain.value, now);
+          audio.gainA.gain.linearRampToValueAtTime(0.0, now + xfade);
+          audio.srcB = src;
+          audio.slot = 0;
+        }
+      }
+
+      function silenceWavetable(now) {
+        if (!audio.ctx) return;
+        audio.gainA.gain.setTargetAtTime(0.0, now, 0.02);
+        audio.gainB.gain.setTargetAtTime(0.0, now, 0.02);
+      }
+
+      function silenceFM(now) {
+        if (!audio.ctx) return;
+        audio.fmGainX.gain.setTargetAtTime(0.0, now, 0.02);
+        audio.fmGainY.gain.setTargetAtTime(0.0, now, 0.02);
+      }
+
+      function setAudioEnabled(enable) {
+        audio.on = enable;
+        if (enable) {
+          const ctx = ensureAudioContext();
+          if (!ctx) {
+            audio.on = false;
+            syncButtons();
+            syncContextTools();
+            return;
+          }
+          if (ctx.state === 'suspended') {
+            ctx.resume().catch(() => {});
+          }
+          const now = ctx.currentTime;
+          audio.master.gain.cancelScheduledValues(now);
+          audio.master.gain.setValueAtTime(audio.master.gain.value, now);
+          audio.master.gain.linearRampToValueAtTime(0.15, now + 0.06);
+          audio.lastSynthSwap = 0;
+          audio.lastPhaseTime = now;
+        } else if (audio.ctx) {
+          const now = audio.ctx.currentTime;
+          audio.master.gain.cancelScheduledValues(now);
+          audio.master.gain.setValueAtTime(audio.master.gain.value, now);
+          audio.master.gain.linearRampToValueAtTime(0.0, now + 0.05);
+          silenceWavetable(now);
+          silenceFM(now);
+        }
+        syncButtons();
+        syncContextTools();
+      }
+
+      async function startMicrophone() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          audio.micStatus = 'UNAVAILABLE';
+          audio.micMsg = 'Mic API unavailable';
+          syncContextTools();
+          return;
+        }
+        audio.micStatus = 'REQUESTING';
+        audio.micMsg = 'Requesting mic…';
+        syncContextTools();
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              echoCancellation: false,
+              noiseSuppression: false,
+              autoGainControl: false
+            }
+          });
+          const ctx = ensureAudioContext();
+          if (!ctx) {
+            stream.getTracks().forEach((tr) => tr.stop());
+            audio.micStatus = 'UNAVAILABLE';
+            audio.micMsg = 'AudioContext unavailable';
+            syncContextTools();
+            return;
+          }
+          if (ctx.state === 'suspended') await ctx.resume();
+          stopMicrophone(false);
+          audio.micStream = stream;
+          audio.micSource = ctx.createMediaStreamSource(stream);
+          audio.micAnalyser = ctx.createAnalyser();
+          audio.micAnalyser.fftSize = AUDIO_FFT;
+          audio.micAnalyser.smoothingTimeConstant = 0.0;
+          // Intentionally NOT connected to destination (prevents feedback!)
+          audio.micSource.connect(audio.micAnalyser);
+          audio.micStatus = 'LIVE';
+          audio.micMsg = 'Mic LIVE';
+          syncContextTools();
+        } catch (err) {
+          audio.micStatus = 'DENIED';
+          audio.micMsg = 'Mic denied — click to retry';
+          syncContextTools();
+        }
+      }
+
+      function stopMicrophone(updateUi) {
+        if (audio.micSource) {
+          try {
+            audio.micSource.disconnect();
+          } catch (e) {}
+          audio.micSource = null;
+        }
+        if (audio.micStream) {
+          audio.micStream.getTracks().forEach((tr) => tr.stop());
+          audio.micStream = null;
+        }
+        audio.micAnalyser = null;
+        if (audio.micStatus === 'LIVE' || audio.micStatus === 'REQUESTING') {
+          audio.micStatus = 'IDLE';
+          audio.micMsg = '';
+        }
+        if (updateUi) syncContextTools();
+      }
+
+      // =========================================================================
+      // Signal Engine Drivers (Populating segData + Telemetry)
+      // =========================================================================
+      const telemetry = {
+        freqHz: 110.0,
+        vpp: 3.6,
+        vrms: 1.27,
+        ptsPerSec: 92000,
+        trigLocked: true,
+        showTrigLine: false,
+        trigLineX: -1.0,
+        trigLineY: 0.0,
+        phaseDeg: 90.0,
+        xyRatio: '',
+        lyap: 0.906,
+        dky: 2.06,
+        evmPct: 2.6,
+        snrDb: 31.7,
+        symRate: 104,
+        vtextChars: 0,
+        thdPct: 2.0,
+        trigVolts: 0.0
+      };
+
+      // RF modulator persistent state
+      const RF_HIST_MAX = 220;
+      const RF_SEED_MIN = 180;
+      const rfState = {
+        bitCursor: 0,
+        lfsr: 0x5d,
+        symAccum: 0,
+        presetKey: '',
+        history: [],
+        scrollOffset: 0
+      };
+
+      // Box-Muller Gaussian noise helper
+      function randGauss() {
+        let u = 0,
+          v = 0;
+        while (u === 0) u = Math.random();
+        while (v === 0) v = Math.random();
+        return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+      }
+
+      function gray3(n) {
+        return n ^ (n >> 1);
+      }
+
+      // Deterministic IEEE 802.11 7-bit synchronous LFSR energy-dispersal scrambler
+      // (S(x) = x^7 + x^4 + 1) whitening host writeup UTF-8 bytes so all 64 QAM-64
+      // lattice points are uniformly excited by real payload bits!
+      function nextBits(nBits) {
+        const bytes = rfCorpus.bytes;
+        const totalBits = Math.max(8, bytes.length * 8);
+        let out = 0;
+        for (let i = 0; i < nBits; i++) {
+          const pos = rfState.bitCursor % totalBits;
+          const byteIdx = pos >> 3;
+          const bitIdx = 7 - (pos & 7);
+          const rawBit = (bytes[byteIdx] >> bitIdx) & 1;
+          const fb = ((rfState.lfsr >> 6) ^ (rfState.lfsr >> 3)) & 1;
+          rfState.lfsr = ((rfState.lfsr << 1) | fb) & 0x7f;
+          if (rfState.lfsr === 0) rfState.lfsr = 0x5d;
+          out = (out << 1) | (rawBit ^ fb);
+          rfState.bitCursor = (rfState.bitCursor + 1) % totalBits;
+        }
+        return out;
+      }
+
+      function makeRFSymbol(presetId, pZoom) {
+        let idI = 0,
+          idQ = 0;
+        if (presetId === 'qam64') {
+          const sym = nextBits(6);
+          const iIdx = gray3(sym >> 3);
+          const qIdx = gray3(sym & 7);
+          // True Gray-coded 8x8 QAM-64 lattice: {-7,-5,-3,-1,+1,+3,+5,+7}/7
+          idI = (iIdx * 2 - 7) / 7.0;
+          idQ = (qIdx * 2 - 7) / 7.0;
+        } else {
+          // 8-PSK / FSK dual-ring phase lattice driven by scrambled writeup bits
+          const sym = nextBits(4);
+          const sector = sym & 7;
+          const ringBit = (sym >> 3) & 1;
+          const ang = (sector / 8.0) * Math.PI * 2.0;
+          const rad = 0.86 + (ringBit ? 0.13 : -0.13) * (0.35 + pZoom * 0.65);
+          idI = Math.cos(ang) * rad;
+          idQ = Math.sin(ang) * rad;
+        }
+        return {
+          idI,
+          idQ,
+          nI: randGauss(),
+          nQ: randGauss(),
+          nPhi: randGauss()
+        };
+      }
+
+      function seedRFHistory(presetId, pZoom) {
+        rfState.presetKey = presetId;
+        rfState.history = [];
+        const seedByte = rfCorpus.bytes[0] || 0x5d;
+        rfState.lfsr = seedByte & 0x7f || 0x5d;
+        if (presetId === 'qam64') {
+          // Writeup-keyed permutation preamble ensures all 64/64 Gray lattice points
+          // illuminate immediately on switch, followed by live scrambled writeup bits
+          const stride = 29;
+          const offset = seedByte & 63;
+          for (let k = 0; k < 64; k++) {
+            const sym = (offset + k * stride) & 63;
+            const iIdx = gray3(sym >> 3);
+            const qIdx = gray3(sym & 7);
+            rfState.history.push({
+              idI: (iIdx * 2 - 7) / 7.0,
+              idQ: (qIdx * 2 - 7) / 7.0,
+              nI: randGauss(),
+              nQ: randGauss(),
+              nPhi: randGauss()
+            });
+          }
+          for (let i = 64; i < RF_HIST_MAX; i++) {
+            rfState.history.push(makeRFSymbol(presetId, pZoom));
+          }
+        } else {
+          for (let i = 0; i < RF_SEED_MIN; i++) {
+            rfState.history.push(makeRFSymbol(presetId, pZoom));
+          }
+        }
+      }
+
+      // Compute true instantaneous X-Y phase angle (degrees) via DC-removed
+      // Pearson cross-correlation + symplectic circulation sign
+      function computeXYPhaseDeg(xArr, yArr, count) {
+        let mx = 0,
+          my = 0;
+        for (let i = 0; i < count; i++) {
+          mx += xArr[i];
+          my += yArr[i];
+        }
+        mx /= count;
+        my /= count;
+        let sxx = 0,
+          syy = 0,
+          sxy = 0,
+          cross = 0;
+        for (let i = 0; i < count; i++) {
+          const dx = xArr[i] - mx;
+          const dy = yArr[i] - my;
+          sxx += dx * dx;
+          syy += dy * dy;
+          sxy += dx * dy;
+          const j = (i + 1) % count;
+          cross += dx * (yArr[j] - my) - dy * (xArr[j] - mx);
+        }
+        const denom = Math.sqrt(Math.max(1e-9, sxx * syy));
+        const r = clamp(sxy / denom, -1.0, 1.0);
+        let deg = (Math.acos(r) * 180.0) / Math.PI;
+        if (cross < 0) deg = 360.0 - deg;
+        return deg;
+      }
+
+      // Engine 1: XY Vector Synth
+      function stepEngineXY(t, dt, nowMs) {
+        const preset = ENGINES[0].presets[state.presets[0]];
+        const [pA, pB, pC] = state.params[0];
+        const freqHz = 55.0 * Math.pow(2.0, pA * 3.0); // 55 Hz .. 440 Hz
+        const yOff = rackOffsetY * 0.85;
+        telemetry.freqHz = freqHz;
+        telemetry.showTrigLine = false;
+        telemetry.trigLocked = true;
+        telemetry.xyRatio = '';
+
+        const lissRatios = [
+          [3, 2],
+          [4, 3],
+          [5, 4],
+          [7, 5],
+          [5, 3]
+        ];
+        if (preset.id === 'lissajous') {
+          const rIdx = Math.min(
+            lissRatios.length - 1,
+            Math.floor(pA * lissRatios.length)
+          );
+          telemetry.xyRatio = lissRatios[rIdx][0] + ':' + lissRatios[rIdx][1];
+        }
+
+        // Audio-Visual Live Coupling!
+        if (audio.on && audio.ctx && audio.ctx.state === 'running') {
+          const ctxNow = audio.ctx.currentTime;
+          updateWavefolder(pB * 0.9);
+          audio.filterL.frequency.setTargetAtTime(
+            2400 + (1.0 - pB * 0.35) * 6500,
+            ctxNow,
+            0.03
+          );
+          audio.filterR.frequency.setTargetAtTime(
+            2400 + (1.0 - pB * 0.35) * 6500,
+            ctxNow,
+            0.03
+          );
+
+          if (preset.id === 'lissajous') {
+            silenceWavetable(ctxNow);
+            const rIdx = Math.min(
+              lissRatios.length - 1,
+              Math.floor(pA * lissRatios.length)
+            );
+            const base = 72.0 + pA * 140.0;
+            const detuneHz = (pC - 0.35) * 4.2 + (pointer.x - 0.5) * 2.5;
+            const fx = base * (lissRatios[rIdx][0] / 2.0);
+            const fy = base * (lissRatios[rIdx][1] / 2.0) + detuneHz;
+            audio.oscX.frequency.setTargetAtTime(fx, ctxNow, 0.025);
+            audio.oscY.frequency.setTargetAtTime(fy, ctxNow, 0.025);
+            audio.oscMod.frequency.setTargetAtTime(
+              base * (1.0 + Math.floor(pB * 3.0) * 0.5),
+              ctxNow,
+              0.025
+            );
+            const fmAmt = pB * base * 1.45;
+            audio.modGainX.gain.setTargetAtTime(fmAmt, ctxNow, 0.025);
+            audio.modGainY.gain.setTargetAtTime(fmAmt * 0.85, ctxNow, 0.025);
+            audio.fmGainX.gain.setTargetAtTime(0.76, ctxNow, 0.03);
+            audio.fmGainY.gain.setTargetAtTime(0.76, ctxNow, 0.03);
+            telemetry.freqHz = fx;
+          } else {
+            silenceFM(ctxNow);
+            if (nowMs - audio.lastSynthSwap > 72) {
+              audio.lastSynthSwap = nowMs;
+              generateXYWaveform(
+                preset.id,
+                t,
+                pA,
+                pB,
+                pC,
+                xyPathX,
+                xyPathY,
+                XY_BUF_N
+              );
+              swapStereoWavetable(xyPathX, xyPathY, XY_BUF_N, freqHz);
+            }
+          }
+
+          // Feed live stereo AnalyserNodes directly into CRT beam!
+          audio.analyserL.getFloatTimeDomainData(audio.bufL);
+          audio.analyserR.getFloatTimeDomainData(audio.bufR);
+
+          const samples = 1400;
+          const gain = 1.28;
+          let sumSq = 0;
+          let maxV = 0;
+          let px = audio.bufL[0] * gain;
+          let py = audio.bufR[0] * gain + yOff;
+          for (let i = 1; i < samples; i++) {
+            const x = audio.bufL[i] * gain;
+            const y = audio.bufR[i] * gain + yOff;
+            const phase = i / samples;
+            pushSeg(px, py, x, y, 0.88, phase, 0, 1.0);
+            const ry = audio.bufR[i] * gain;
+            sumSq += x * x + ry * ry;
+            const amp = Math.max(Math.abs(x), Math.abs(ry));
+            if (amp > maxV) maxV = amp;
+            px = x;
+            py = y;
+          }
+          telemetry.phaseDeg = computeXYPhaseDeg(
+            audio.bufL,
+            audio.bufR,
+            samples
+          );
+          telemetry.vpp = maxV * 4.0;
+          telemetry.vrms = Math.sqrt(sumSq / (samples * 2)) * 2.0;
+          telemetry.ptsPerSec = audio.ctx.sampleRate;
+          return;
+        }
+
+        // Silent deterministic high-precision XY vector path
+        const N = XY_BUF_N;
+        generateXYWaveform(preset.id, t, pA, pB, pC, xyPathX, xyPathY, N);
+        let sumSq = 0;
+        let maxV = 0;
+        for (let i = 0; i < N; i++) {
+          const j = (i + 1) % N;
+          const x0 = xyPathX[i];
+          const y0 = xyPathY[i] + yOff;
+          const x1 = xyPathX[j];
+          const y1 = xyPathY[j] + yOff;
+          const dx = x1 - x0;
+          const dy = y1 - y0;
+          const jump = dx * dx + dy * dy > 0.42;
+          pushSeg(x0, y0, x1, y1, jump ? 0.12 : 1.0, i / N, jump ? 1 : 0, 1.0);
+          sumSq += xyPathX[i] * xyPathX[i] + xyPathY[i] * xyPathY[i];
+          const amp = Math.max(Math.abs(xyPathX[i]), Math.abs(xyPathY[i]));
+          if (amp > maxV) maxV = amp;
+        }
+        if (preset.id === 'lissajous') {
+          const lissPhase =
+            t * (reducedMotion ? 0.35 : 0.7 + pC * 2.2) +
+            (pointer.x - 0.5) * 3.6;
+          telemetry.phaseDeg =
+            ((((lissPhase * 180.0) / Math.PI) % 360.0) + 360.0) % 360.0;
+        } else {
+          telemetry.phaseDeg = computeXYPhaseDeg(xyPathX, xyPathY, N);
+        }
+        telemetry.vpp = maxV * 4.0;
+        telemetry.vrms = Math.sqrt(sumSq / (N * 2)) * 2.0;
+        telemetry.ptsPerSec = Math.round(N * 60);
+      }
+
+      // Engine 2: RK4 Strange Attractors
+      function stepEngineAttractor(t, dt, nowMs) {
+        const preset = ENGINES[1].presets[state.presets[1]];
+        const [pSpeed, pChaos, pOrbit] = state.params[1];
+        const spec = ATTRACTORS[preset.id] || ATTRACTORS.lorenz;
+        telemetry.showTrigLine = false;
+        telemetry.trigLocked = true;
+        telemetry.lyap = spec.lyap;
+        telemetry.dky = spec.dky;
+
+        if (rk4State.key !== preset.id) {
+          initAttractor(preset.id, pChaos);
+        } else if (Math.abs(pChaos - rk4State.lastMod) > 0.04) {
+          calibrateAttractorBounds(spec, pChaos, false);
+        }
+
+        // Dense RK4 integration per frame so glowing electron head races smoothly
+        const stepsPerFrame = reducedMotion
+          ? Math.max(12, Math.round(16 + pSpeed * 32))
+          : Math.max(20, Math.round(30 + pSpeed * 105));
+
+        for (let i = 0; i < stepsPerFrame; i++) {
+          rk4Step(spec, pChaos, spec.dt);
+          const idx = rk4State.head * 3;
+          rk4State.pts[idx] = rk4State.x;
+          rk4State.pts[idx + 1] = rk4State.y;
+          rk4State.pts[idx + 2] = rk4State.z;
+          rk4State.head = (rk4State.head + 1) % ATTRACTOR_MAX_PTS;
+          if (rk4State.count < ATTRACTOR_MAX_PTS) rk4State.count++;
+        }
+
+        const orbitRate = reducedMotion ? 0.08 : 0.14 + pOrbit * 0.85;
+        rk4State.rotY += dt * orbitRate;
+        const ay = rk4State.rotY + (pointer.x - 0.5) * 2.2;
+        const ax =
+          spec.baseRotX + Math.sin(t * 0.21) * 0.14 + (pointer.y - 0.5) * 1.5;
+        const cy = Math.cos(ay),
+          sy = Math.sin(ay);
+        const cx = Math.cos(ax),
+          sx = Math.sin(ax);
+
+        const cX = rk4State.center[0];
+        const cY = rk4State.center[1];
+        const cZ = rk4State.center[2];
+        const sc = rk4State.scale;
+        const yOff = rackOffsetY * 1.1; // clears bottom dock when 'shown', dead (0,0) when hidden/bare
+
+        const n = rk4State.count;
+        const start =
+          (rk4State.head - n + ATTRACTOR_MAX_PTS) % ATTRACTOR_MAX_PTS;
+
+        let prevX = 0,
+          prevY = 0;
+        let sumSq = 0,
+          maxV = 0;
+
+        // Harvest 512 samples for optional chaotic wavetable audio
+        const audioStep = Math.max(1, Math.floor(n / 512));
+        let aIdx = 0;
+
+        for (let i = 0; i < n; i++) {
+          const slot = ((start + i) % ATTRACTOR_MAX_PTS) * 3;
+          const dx = (rk4State.pts[slot] - cX) * sc;
+          const dy = (rk4State.pts[slot + 1] - cY) * sc;
+          const dz = (rk4State.pts[slot + 2] - cZ) * sc;
+
+          const ux = dx;
+          const uy = spec.swapYZ ? dz : dy;
+          const uz = spec.swapYZ ? dy : dz;
+
+          const rx = ux * cy + uz * sy;
+          const rz1 = -ux * sy + uz * cy;
+          const ry = uy * cx - rz1 * sx;
+          const rz = uy * sx + rz1 * cx;
+
+          const persp = 2.0 / Math.max(0.85, 2.42 - rz * 0.42);
+          const px = rx * persp;
+          const py = ry * persp + yOff;
+
+          if (i % audioStep === 0 && aIdx < 512) {
+            xyPathX[aIdx] = px;
+            xyPathY[aIdx] = ry * persp;
+            aIdx++;
+          }
+
+          if (i > 0) {
+            const age = i / (n - 1);
+            const depthBoost = clamp(0.72 + rz * 0.28, 0.45, 1.35);
+            const headSurge =
+              age > 0.9 ? Math.pow((age - 0.9) / 0.1, 1.5) * 0.95 : 0.0;
+            const inten =
+              (0.34 + Math.pow(age, 1.3) * 0.78 + headSurge) * depthBoost;
+            // kind = 3 marks chaotic manifold ribbon so P7 renders amber body + blue-white leading head
+            pushSeg(prevX, prevY, px, py, inten, age, 3, 1.0);
+          }
+          sumSq += px * px + ry * persp * (ry * persp);
+          const amp = Math.max(Math.abs(px), Math.abs(ry * persp));
+          if (amp > maxV) maxV = amp;
+          prevX = px;
+          prevY = py;
+        }
+
+        // Blazing instantaneous leading electron beam spot at the chaotic state head
+        if (n > 1) {
+          pushSeg(prevX, prevY, prevX, prevY, 2.2, 1.0, 0, 1.0);
+        }
+
+        // Optional chaotic audio texture when Audio ON
+        if (audio.on && audio.ctx && audio.ctx.state === 'running') {
+          const ctxNow = audio.ctx.currentTime;
+          silenceFM(ctxNow);
+          audio.filterL.frequency.setTargetAtTime(2200, ctxNow, 0.04);
+          audio.filterR.frequency.setTargetAtTime(2200, ctxNow, 0.04);
+          if (nowMs - audio.lastSynthSwap > 110 && aIdx >= 128) {
+            audio.lastSynthSwap = nowMs;
+            swapStereoWavetable(xyPathX, xyPathY, aIdx, 68 + pSpeed * 120);
+          }
+        }
+
+        telemetry.freqHz = stepsPerFrame * 60 * spec.dt * 12.0;
+        telemetry.vpp = Math.min(9.9, maxV * 4.0);
+        telemetry.vrms = Math.min(
+          5.0,
+          Math.sqrt(sumSq / Math.max(1, n * 2)) * 2.0
+        );
+        telemetry.ptsPerSec = stepsPerFrame * 60;
+      }
+
+      // Engine 3: Writeup RF & Vector Modulator
+      function stepEngineRF(t, dt, nowMs) {
+        const preset = ENGINES[2].presets[state.presets[2]];
+        const [pRate, pNoise, pZoom] = state.params[2];
+        telemetry.showTrigLine = false;
+        telemetry.trigLocked = true;
+
+        const yOff = rackOffsetY * 1.15;
+
+        if (preset.id === 'qam64' || preset.id === 'psk') {
+          const symRate = reducedMotion ? 20 + pRate * 55 : 35 + pRate * 185;
+          telemetry.symRate = Math.round(symRate);
+
+          if (
+            rfState.presetKey !== preset.id ||
+            rfState.history.length < RF_SEED_MIN
+          ) {
+            seedRFHistory(preset.id, pZoom);
+          }
+
+          rfState.symAccum += dt * symRate;
+          const newSyms = Math.min(20, rfState.symAccum | 0);
+          rfState.symAccum -= newSyms;
+
+          for (let s = 0; s < newSyms; s++) {
+            rfState.history.push(makeRFSymbol(preset.id, pZoom));
+            if (rfState.history.length > RF_HIST_MAX) rfState.history.shift();
+          }
+
+          // Costas-loop carrier recovery PLL: phase locked to 0 rad with realistic
+          // small residual phase jitter proportional to RF noise + subtle pointer tilt ONLY
+          const noiseStd = 0.005 + pNoise * 0.022 + pNoise * pNoise * 0.075;
+          const phaseJitterStd = 0.003 + pNoise * 0.042;
+          const ptrPhase = (pointer.x - 0.5) * 0.18;
+          const tiltX = (pointer.x - 0.5) * 0.09;
+          const tiltY = (pointer.y - 0.5) * 0.09;
+          const scale = 0.5 + pZoom * 0.28; // ~0.626 at default 0.45 -> fits all 8x8 rows cleanly above rack
+
+          const H = rfState.history;
+          const nH = H.length;
+          const rxX = new Float32Array(nH);
+          const rxY = new Float32Array(nH);
+
+          let errSqSum = 0;
+          let refSqSum = 0;
+          let sumSq = 0;
+          let maxV = 0;
+
+          for (let i = 0; i < nH; i++) {
+            const sym = H[i];
+            const dPhi = sym.nPhi * phaseJitterStd;
+            const cJ = Math.cos(dPhi);
+            const sJ = Math.sin(dPhi);
+            // Residual PLL phase jitter + AWGN in ideal normalized constellation units
+            const jI = sym.idI * cJ - sym.idQ * sJ + sym.nI * noiseStd;
+            const jQ = sym.idI * sJ + sym.idQ * cJ + sym.nQ * noiseStd;
+
+            // Exact RMS EVM error vector in carrier-recovered I/Q space
+            const eI = jI - sym.idI;
+            const eQ = jQ - sym.idQ;
+            errSqSum += eI * eI + eQ * eQ;
+            refSqSum += sym.idI * sym.idI + sym.idQ * sym.idQ;
+
+            // Optional subtle user-steerable perspective rotation on pointer move
+            const cP = Math.cos(ptrPhase);
+            const sP = Math.sin(ptrPhase);
+            const px = (jI * cP - jQ * sP) * scale + tiltX;
+            const py = (jI * sP + jQ * cP) * scale - tiltY + yOff;
+            rxX[i] = px;
+            rxY[i] = py;
+
+            const uValX = jI * scale;
+            const uValY = jQ * scale;
+            sumSq += uValX * uValX + uValY * uValY;
+            const amp = Math.max(Math.abs(uValX), Math.abs(uValY));
+            if (amp > maxV) maxV = amp;
+          }
+
+          // Compute exact RMS EVM (%) and SNR (dB)
+          const evmRms = Math.sqrt(errSqSum / Math.max(refSqSum, 1e-6));
+          telemetry.evmPct = evmRms * 100.0;
+          telemetry.snrDb = -20.0 * Math.log10(Math.max(evmRms, 1e-4));
+
+          // 1) Ultra-faint raised-cosine (RRC) ISI transition filaments for the newest 42 transitions
+          const rrcStart = Math.max(1, nH - 42);
+          for (let i = rrcStart; i < nH; i++) {
+            const recency = (i - rrcStart + 1) / Math.max(1, nH - rrcStart);
+            const ax = rxX[i - 1],
+              ay = rxY[i - 1];
+            const bx = rxX[i],
+              by = rxY[i];
+            const steps = 5;
+            let px = ax,
+              py = ay;
+            const bow = 0.065 + pNoise * 0.09;
+            const nx = -(by - ay) * bow;
+            const ny = (bx - ax) * bow;
+            const segInten = (0.045 + 0.075 * recency) * (1.0 - pNoise * 0.25);
+            for (let k = 1; k <= steps; k++) {
+              const u = k / steps;
+              const sm = u * u * (3 - 2 * u);
+              const arc = Math.sin(u * Math.PI);
+              const qx = ax + (bx - ax) * sm + nx * arc;
+              const qy = ay + (by - ay) * sm + ny * arc;
+              pushSeg(px, py, qx, qy, segInten, recency, 1, 1.0);
+              px = qx;
+              py = qy;
+            }
+          }
+
+          // 2) Blazing white-hot zero-length (len = 0) Gaussian constellation dwell spots
+          //    for ALL symbols in the 220-symbol history -> razor-sharp 8x8 QAM-64 grid!
+          for (let i = 0; i < nH; i++) {
+            const age = (i + 1) / nH;
+            const bx = rxX[i];
+            const by = rxY[i];
+            const dwellInten = 0.62 + 1.05 * Math.pow(age, 0.75);
+            pushSeg(
+              bx,
+              by,
+              bx,
+              by,
+              dwellInten,
+              (H[i].idI * 0.5 + 0.5 + H[i].idQ * 0.25) % 1.0,
+              0,
+              1.0
+            );
+          }
+
+          // Subtle PSK carrier reference ring
+          if (preset.id === 'psk') {
+            const ringN = 64;
+            const rad = 0.86 * scale;
+            for (let i = 0; i < ringN; i++) {
+              const a0 = (i / ringN) * Math.PI * 2;
+              const a1 = ((i + 1) / ringN) * Math.PI * 2;
+              pushSeg(
+                Math.cos(a0) * rad + tiltX,
+                Math.sin(a0) * rad - tiltY + yOff,
+                Math.cos(a1) * rad + tiltX,
+                Math.sin(a1) * rad - tiltY + yOff,
+                0.14,
+                i / ringN,
+                1,
+                1.0
+              );
+            }
+          }
+
+          // Optional subtle modem/carrier synth if Audio ON
+          if (audio.on && audio.ctx && audio.ctx.state === 'running') {
+            const ctxNow = audio.ctx.currentTime;
+            silenceWavetable(ctxNow);
+            const last = H[nH - 1];
+            const fCar = 320 + last.idI * 140;
+            const fCarY = 320 + last.idQ * 140;
+            audio.oscX.frequency.setTargetAtTime(fCar, ctxNow, 0.02);
+            audio.oscY.frequency.setTargetAtTime(fCarY, ctxNow, 0.02);
+            audio.oscMod.frequency.setTargetAtTime(symRate * 0.5, ctxNow, 0.03);
+            audio.modGainX.gain.setTargetAtTime(pNoise * 45, ctxNow, 0.03);
+            audio.modGainY.gain.setTargetAtTime(pNoise * 45, ctxNow, 0.03);
+            audio.fmGainX.gain.setTargetAtTime(0.42, ctxNow, 0.03);
+            audio.fmGainY.gain.setTargetAtTime(0.42, ctxNow, 0.03);
+            audio.filterL.frequency.setTargetAtTime(1800, ctxNow, 0.04);
+            audio.filterR.frequency.setTargetAtTime(1800, ctxNow, 0.04);
+          }
+
+          telemetry.freqHz = symRate * (preset.id === 'qam64' ? 6.0 : 4.0);
+          telemetry.vpp = maxV * 4.0;
+          telemetry.vrms = Math.sqrt(sumSq / Math.max(1, nH * 2)) * 2.0;
+          telemetry.ptsPerSec = Math.round(symRate * 120);
+          return;
+        }
+
+        // Vector CRT Typography (Hershey single-stroke electron beam text!)
+        const tiltX = (pointer.x - 0.5) * 0.12;
+        const tiltY = (pointer.y - 0.5) * 0.12;
+        const speed = reducedMotion ? 0.55 : 0.85 + pRate * 2.8;
+        rfState.scrollOffset += dt * speed;
+        const charStep = 5.3;
+        const charScale = 0.022 + pZoom * 0.017;
+        const jitter = pNoise * 0.008;
+
+        // Live hex telemetry line from actual writeup UTF-8 bytes
+        const bOff =
+          Math.floor(t * (1.2 + pRate * 2.4)) % rfCorpus.bytes.length;
+        let hexStr = 'HEX:';
+        for (let i = 0; i < 6; i++) {
+          const b = rfCorpus.bytes[(bOff + i) % rfCorpus.bytes.length];
+          hexStr += ' ' + b.toString(16).toUpperCase().padStart(2, '0');
+        }
+
+        const tickerA = rfCorpus.tickerA || FALLBACK_CORPUS;
+        const tickerB = rfCorpus.tickerB || FALLBACK_CORPUS;
+        const headerStr =
+          '[ ' + (rfCorpus.title || 'RF WRITEUP TELEMETRY') + ' ]';
+        const headerSc = Math.min(
+          charScale * 0.68,
+          2.24 / Math.max(1, headerStr.length * charStep)
+        );
+        const hexSc = Math.min(
+          charScale * 0.68,
+          2.24 / Math.max(1, hexStr.length * charStep)
+        );
+        const lines = [
+          {
+            text: headerStr,
+            y: 0.63 + rackOffsetY * 0.45,
+            sc: headerSc,
+            pos: 0,
+            scrolling: false,
+            phase: 0.08,
+            inten: 0.92
+          },
+          {
+            text: tickerA,
+            y: 0.25 + rackOffsetY * 0.75,
+            sc: charScale * 1.12,
+            pos: rfState.scrollOffset,
+            scrolling: true,
+            phase: 0.34,
+            inten: 1.18
+          },
+          {
+            text: tickerB,
+            y: -0.08 + rackOffsetY * 0.95,
+            sc: charScale * 0.96,
+            pos: rfState.scrollOffset * 0.82 + 18.0,
+            scrolling: true,
+            phase: 0.62,
+            inten: 1.05
+          },
+          {
+            text: hexStr,
+            y: -0.36 + rackOffsetY * 1.15,
+            sc: hexSc,
+            pos: 0,
+            scrolling: false,
+            phase: 0.86,
+            inten: 0.92
+          }
+        ];
+
+        let prevBeamX = 0,
+          prevBeamY = 0,
+          hasBeam = false;
+        let drawnChars = 0;
+
+        for (let li = 0; li < lines.length; li++) {
+          const ln = lines[li];
+          const str = ln.text;
+          const strLen = str.length;
+          if (strLen === 0) continue;
+          const adv = charStep * ln.sc;
+
+          let startIdx = 0;
+          let visCount = strLen;
+          let xBase = -(strLen * adv) * 0.5;
+          if (ln.scrolling) {
+            const pMod = ((ln.pos % strLen) + strLen) % strLen;
+            startIdx = Math.floor(pMod);
+            const frac = pMod - startIdx;
+            visCount = Math.ceil(2.44 / adv) + 2;
+            xBase = -1.22 - frac * adv;
+          }
+
+          for (let k = 0; k < visCount; k++) {
+            const cx = xBase + k * adv;
+            if (cx < -1.2 || cx + 4.0 * ln.sc > 1.2) continue;
+
+            const ch = str[(startIdx + k) % strLen];
+            const glyph = VECTOR_FONT[ch] || VECTOR_FONT[' '];
+            if (glyph.length > 0) drawnChars++;
+            for (let si = 0; si < glyph.length; si++) {
+              const stroke = glyph[si];
+              for (let pi = 0; pi < stroke.length; pi++) {
+                const gx =
+                  cx +
+                  stroke[pi][0] * ln.sc +
+                  tiltX +
+                  (jitter > 0 ? (Math.random() - 0.5) * jitter : 0);
+                const gy =
+                  ln.y +
+                  stroke[pi][1] * ln.sc -
+                  tiltY +
+                  (jitter > 0 ? (Math.random() - 0.5) * jitter : 0);
+                if (pi === 0) {
+                  // Whisper-faint analog beam flyback on short local stroke hops only
+                  if (hasBeam) {
+                    const fdx = gx - prevBeamX;
+                    const fdy = gy - prevBeamY;
+                    if (fdx * fdx + fdy * fdy < 0.08) {
+                      pushSeg(
+                        prevBeamX,
+                        prevBeamY,
+                        gx,
+                        gy,
+                        0.035,
+                        ln.phase,
+                        1,
+                        1.0
+                      );
+                    }
+                  }
+                } else {
+                  pushSeg(
+                    prevBeamX,
+                    prevBeamY,
+                    gx,
+                    gy,
+                    ln.inten,
+                    ln.phase,
+                    0,
+                    0.0
+                  );
+                }
+                prevBeamX = gx;
+                prevBeamY = gy;
+                hasBeam = true;
+              }
+            }
+          }
+        }
+
+        if (audio.on && audio.ctx && audio.ctx.state === 'running') {
+          const ctxNow = audio.ctx.currentTime;
+          silenceWavetable(ctxNow);
+          const b = rfCorpus.bytes[bOff % rfCorpus.bytes.length];
+          audio.oscX.frequency.setTargetAtTime(
+            180 + (b & 15) * 28,
+            ctxNow,
+            0.03
+          );
+          audio.oscY.frequency.setTargetAtTime(
+            180 + ((b >> 4) & 15) * 28,
+            ctxNow,
+            0.03
+          );
+          audio.modGainX.gain.setTargetAtTime(pNoise * 30, ctxNow, 0.03);
+          audio.modGainY.gain.setTargetAtTime(pNoise * 30, ctxNow, 0.03);
+          audio.fmGainX.gain.setTargetAtTime(0.32, ctxNow, 0.03);
+          audio.fmGainY.gain.setTargetAtTime(0.32, ctxNow, 0.03);
+          audio.filterL.frequency.setTargetAtTime(1400, ctxNow, 0.04);
+          audio.filterR.frequency.setTargetAtTime(1400, ctxNow, 0.04);
+        }
+
+        telemetry.vtextChars = drawnChars;
+        telemetry.freqHz = 60.0;
+        telemetry.vpp = 3.2;
+        telemetry.vrms = 1.15;
+        telemetry.ptsPerSec = segCount * 60;
+      }
+
+      // Engine 4: Triggered Dual-Trace Timebase & Live Audio Input
+      const TB_BUF = 4096;
+      const tbCh1 = new Float32Array(TB_BUF);
+      const tbCh2 = new Float32Array(TB_BUF);
+
+      // Compute real Total Harmonic Distortion (THD %) via DFT harmonics 2..7
+      // over an exact integer number of fundamental periods
+      function computeThdPct(buf, startIdx, viewLen, sampleRate, estFreq) {
+        const period = sampleRate / Math.max(20.0, estFreq);
+        const cycles = Math.max(1, Math.min(8, Math.floor(viewLen / period)));
+        const nDft = Math.min(
+          buf.length - startIdx - 1,
+          Math.max(32, Math.round(cycles * period))
+        );
+        if (nDft < 32) return 0.0;
+
+        let mean = 0;
+        for (let i = 0; i < nDft; i++) mean += buf[startIdx + i];
+        mean /= nDft;
+
+        const twoPi = Math.PI * 2.0;
+        let fundMag = 0;
+        let harmSq = 0;
+        for (let h = 1; h <= 7; h++) {
+          const w = (twoPi * cycles * h) / nDft;
+          let re = 0,
+            im = 0;
+          for (let i = 0; i < nDft; i++) {
+            const v = buf[startIdx + i] - mean;
+            const ang = w * i;
+            re += v * Math.cos(ang);
+            im += v * Math.sin(ang);
+          }
+          const magSq = re * re + im * im;
+          if (h === 1) fundMag = Math.sqrt(magSq);
+          else harmSq += magSq;
+        }
+        if (fundMag < 1e-6) return 0.0;
+        return clamp((Math.sqrt(harmSq) / fundMag) * 100.0, 0.0, 99.9);
+      }
+
+      function stepEngineTimebase(t, dt) {
+        const preset = ENGINES[3].presets[state.presets[3]];
+        const [pTime, pVolts, pTrig] = state.params[3];
+
+        // Calibrated Tektronix scope ranges (10x8 divisions, 0.25 scope units = 1 div)
+        const msPerDiv = 0.25 * Math.pow(80.0, pTime); // 0.25ms .. 20ms / div
+        const windowSec = (msPerDiv * 10.0) / 1000.0; // 10 horizontal divisions
+        const voltsPerDiv = 0.2 * Math.pow(25.0, 1.0 - pVolts); // V / div
+        const vertScale = 0.48 / Math.max(0.12, voltsPerDiv * 0.55);
+        const rackShift = rackOffsetY * 0.9;
+        const yOff1 = (state.ch2On ? 0.22 : 0.0) + rackShift;
+        const yOff2 = -0.32 + rackShift;
+        const trigRel = (pTrig - 0.5) * 1.4; // relative to Ch1 baseline
+        const trigScreenY = clamp(yOff1 + trigRel, -0.95, 0.95);
+        const slope = state.trigSlope;
+
+        telemetry.showTrigLine = true;
+        telemetry.trigLineX = -1.0; // exact 1st vertical division (10% pre-trigger!)
+        telemetry.trigLineY = trigScreenY;
+        telemetry.trigVolts = trigRel * 4.0 * voltsPerDiv;
+
+        let sampleRate = 48000;
+        let sampleCount = TB_BUF;
+        let estFreq = 180;
+        const ptrMod = (pointer.x - 0.5) * 0.45;
+        const ptrModY = (pointer.y - 0.5) * 0.45;
+
+        if (
+          preset.id === 'mic' &&
+          audio.micAnalyser &&
+          audio.micStatus === 'LIVE'
+        ) {
+          audio.micAnalyser.getFloatTimeDomainData(audio.micBuf);
+          sampleRate = audio.ctx ? audio.ctx.sampleRate : 48000;
+          sampleCount = audio.micBuf.length;
+          for (let i = 0; i < sampleCount; i++) {
+            const v = audio.micBuf[i] * 2.2 * vertScale;
+            tbCh1[i] = v;
+            tbCh2[i] =
+              i > 0
+                ? (audio.micBuf[i] - audio.micBuf[i - 1]) * 6.0 * vertScale
+                : 0;
+          }
+          let zc = 0;
+          for (let i = 1; i < sampleCount; i++) {
+            if (audio.micBuf[i - 1] <= 0 && audio.micBuf[i] > 0) zc++;
+          }
+          estFreq = Math.max(20, (zc * sampleRate) / sampleCount);
+        } else {
+          // Synthesize coherent physical dual-channel waveforms at 48 kHz
+          const baseFreq = 180.0 + (pointer.x - 0.5) * 90.0;
+          estFreq = baseFreq;
+          const twoPi = Math.PI * 2.0;
+          let chaosX = 0.31,
+            chaosY = 0.17;
+
+          for (let i = 0; i < TB_BUF; i++) {
+            const ts = t + i / sampleRate;
+            let y1 = 0,
+              y2 = 0;
+            if (preset.id === 'sine' || preset.id === 'mic') {
+              // Phase-locked 3rd harmonic -> rock-solid trigger lock, pointer Y sweeps real THD!
+              const harm3 = 0.03 + Math.abs(ptrModY) * 0.42;
+              y1 =
+                Math.sin(twoPi * baseFreq * ts) * 0.68 +
+                Math.sin(twoPi * baseFreq * 3.0 * ts) * harm3 * 0.68;
+              // Coherent quadrature reference trace on Ch2 (90 deg shifted)
+              y2 = Math.cos(twoPi * baseFreq * ts) * 0.52;
+            } else if (preset.id === 'chirp') {
+              const modF = baseFreq * 0.25; // coherent 4:1 FM ratio for crisp trigger lock
+              const fm =
+                (2.6 + Math.abs(ptrModY) * 3.2) * Math.sin(twoPi * modF * ts);
+              y1 = Math.sin(twoPi * (baseFreq * 1.5) * ts + fm) * 0.72;
+              y2 = Math.sin(twoPi * modF * ts) * 0.48;
+              estFreq = baseFreq * 1.5;
+            } else if (preset.id === 'ring') {
+              const car = baseFreq * 3.0;
+              const mod = baseFreq * 0.5;
+              const env = Math.sin(twoPi * mod * ts);
+              y1 = Math.sin(twoPi * car * ts) * env * 0.76;
+              y2 = env * 0.5;
+              estFreq = car;
+            } else if (preset.id === 'saw') {
+              // Band-limited additive Fourier sawtooth (authentic Gibbs ringing, THD ~73%)
+              let s = 0;
+              const harmonics = 9;
+              for (let h = 1; h <= harmonics; h++) {
+                s +=
+                  ((h & 1 ? 1 : -1) * Math.sin(twoPi * baseFreq * h * ts)) / h;
+              }
+              y1 = s * 0.52;
+              // Ch2: band-limited triangle wave
+              let tr = 0;
+              for (let h = 1; h <= 7; h += 2) {
+                tr +=
+                  (((h - 1) & 2 ? -1 : 1) *
+                    Math.sin(twoPi * baseFreq * h * ts)) /
+                  (h * h);
+              }
+              y2 = tr * 0.64;
+            } else {
+              // 'noise': Deterministic chaotic burst locked to periodic sync pulse
+              chaosX = Math.sin(chaosX * 3.7 + chaosY * 2.1 + ts * 900.0);
+              chaosY = Math.cos(chaosY * 2.9 - chaosX * 1.8);
+              const env = 0.55 + 0.45 * Math.sin(twoPi * baseFreq * 0.5 * ts);
+              y1 =
+                (Math.sin(twoPi * baseFreq * ts) * 0.52 + chaosX * 0.34) * env;
+              y2 = Math.sin(twoPi * baseFreq * ts) > 0.65 ? 0.52 : -0.4;
+            }
+            tbCh1[i] = y1 * vertScale;
+            tbCh2[i] = y2 * vertScale;
+          }
+        }
+
+        // Hysteresis Edge Trigger Search with 10% Pre-Trigger & Sub-Sample Interpolation!
+        const viewSamples = clamp(
+          Math.round(windowSec * sampleRate),
+          64,
+          Math.floor(sampleCount * 0.65)
+        );
+        const preTrig = Math.round(viewSamples * 0.1); // places trigger point at x = -1.00
+        const searchStart = Math.max(2, preTrig + 2);
+        const searchEnd = sampleCount - (viewSamples - preTrig) - 2;
+        const hyst = 0.03;
+        let armed = false;
+        let trigIdx = -1;
+        let trigFrac = 0;
+        const trigYTarget = trigRel;
+
+        for (let i = searchStart; i < searchEnd; i++) {
+          const a = tbCh1[i - 1];
+          const b = tbCh1[i];
+          if (slope > 0) {
+            if (!armed && a <= trigYTarget - hyst) armed = true;
+            if (armed && a < trigYTarget && b >= trigYTarget) {
+              trigIdx = i - 1;
+              trigFrac = (trigYTarget - a) / Math.max(1e-6, b - a);
+              break;
+            }
+          } else {
+            if (!armed && a >= trigYTarget + hyst) armed = true;
+            if (armed && a > trigYTarget && b <= trigYTarget) {
+              trigIdx = i - 1;
+              trigFrac = (a - trigYTarget) / Math.max(1e-6, a - b);
+              break;
+            }
+          }
+        }
+
+        telemetry.trigLocked = trigIdx !== -1;
+        const windowStart =
+          trigIdx !== -1 ? Math.max(0, trigIdx + trigFrac - preTrig) : 0;
+
+        // Render Ch1 (and Ch2 if enabled) cleanly across 10 calibrated divisions [-1.25, +1.25]
+        const drawN = Math.min(720, viewSamples);
+        let minV = Infinity,
+          maxV = -Infinity,
+          sumSq = 0;
+
+        let p1x = -1.25,
+          p1y = 0;
+        let p2x = -1.25,
+          p2y = 0;
+
+        for (let i = 0; i < drawN; i++) {
+          const u = i / (drawN - 1);
+          const fPos = windowStart + u * (viewSamples - 1);
+          const idx0 = Math.min(sampleCount - 2, fPos | 0);
+          const frac = fPos - idx0;
+
+          const s1 = tbCh1[idx0] + (tbCh1[idx0 + 1] - tbCh1[idx0]) * frac;
+          const x = -1.25 + u * 2.5;
+          const y1 = clamp(s1 + yOff1, -1.12, 1.12);
+
+          if (i > 0) {
+            pushSeg(p1x, p1y, x, y1, 1.05, 0.25, 0, 1.0);
+          }
+          p1x = x;
+          p1y = y1;
+
+          if (s1 < minV) minV = s1;
+          if (s1 > maxV) maxV = s1;
+          sumSq += s1 * s1;
+
+          if (state.ch2On) {
+            const s2 = tbCh2[idx0] + (tbCh2[idx0 + 1] - tbCh2[idx0]) * frac;
+            const y2 = clamp(s2 + yOff2, -1.12, 1.12);
+            if (i > 0) {
+              pushSeg(p2x, p2y, x, y2, 0.78, 0.78, 2, 1.0);
+            }
+            p2x = x;
+            p2y = y2;
+          }
+        }
+
+        // Audible signal generator if Audio ON (NEVER when Live Mic is active!)
+        if (audio.on && audio.ctx && audio.ctx.state === 'running') {
+          const ctxNow = audio.ctx.currentTime;
+          silenceWavetable(ctxNow);
+          if (preset.id === 'mic' && audio.micStatus === 'LIVE') {
+            silenceFM(ctxNow);
+          } else {
+            audio.oscX.frequency.setTargetAtTime(estFreq, ctxNow, 0.025);
+            audio.oscY.frequency.setTargetAtTime(estFreq, ctxNow, 0.025);
+            const fmAmt =
+              preset.id === 'chirp' ? 140 : preset.id === 'ring' ? 95 : 0;
+            audio.oscMod.frequency.setTargetAtTime(32, ctxNow, 0.03);
+            audio.modGainX.gain.setTargetAtTime(fmAmt, ctxNow, 0.03);
+            audio.modGainY.gain.setTargetAtTime(fmAmt, ctxNow, 0.03);
+            audio.fmGainX.gain.setTargetAtTime(0.45, ctxNow, 0.03);
+            audio.fmGainY.gain.setTargetAtTime(0.45, ctxNow, 0.03);
+            audio.filterL.frequency.setTargetAtTime(3600, ctxNow, 0.04);
+            audio.filterR.frequency.setTargetAtTime(3600, ctxNow, 0.04);
+          }
+        }
+
+        telemetry.freqHz = estFreq;
+        telemetry.vpp = Math.max(0, (maxV - minV) * 4.0 * voltsPerDiv);
+        telemetry.vrms = Math.sqrt(sumSq / drawN) * 4.0 * voltsPerDiv;
+        telemetry.thdPct = computeThdPct(
+          tbCh1,
+          windowStart | 0,
+          viewSamples,
+          sampleRate,
+          estFreq
+        );
+        telemetry.ptsPerSec = sampleRate;
+      }
+
+      // =========================================================================
+      // Multi-Pass WebGL2 Phosphor CRT Renderer (+ Smooth Canvas2D Fallback)
+      // =========================================================================
+      const canvas = document.getElementById('crt');
+      let renderer = null;
+
+      function createWebGL2Renderer(canvasEl) {
+        const gl = canvasEl.getContext('webgl2', {
+          alpha: false,
+          antialias: false,
+          depth: false,
+          stencil: false,
+          powerPreference: 'high-performance'
+        });
+        if (!gl) return null;
+
+        // Detect HDR float / half-float FBO support with guaranteed RGBA8 fallback
+        const extFloat = gl.getExtension('EXT_color_buffer_float');
+        const extHalf = gl.getExtension('EXT_color_buffer_half_float');
+        gl.getExtension('OES_texture_float_linear');
+        gl.getExtension('OES_texture_half_float_linear');
+
+        function testFboFormat(internalFormat, type) {
+          const tex = gl.createTexture();
+          gl.bindTexture(gl.TEXTURE_2D, tex);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          gl.texImage2D(
+            gl.TEXTURE_2D,
+            0,
+            internalFormat,
+            16,
+            16,
+            0,
+            gl.RGBA,
+            type,
+            null
+          );
+          const fb = gl.createFramebuffer();
+          gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+          gl.framebufferTexture2D(
+            gl.FRAMEBUFFER,
+            gl.COLOR_ATTACHMENT0,
+            gl.TEXTURE_2D,
+            tex,
+            0
+          );
+          const ok =
+            gl.checkFramebufferStatus(gl.FRAMEBUFFER) ===
+            gl.FRAMEBUFFER_COMPLETE;
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          gl.deleteFramebuffer(fb);
+          gl.deleteTexture(tex);
+          return ok;
+        }
+
+        let fboInternal = gl.RGBA8;
+        let fboType = gl.UNSIGNED_BYTE;
+        let isHdrFbo = false;
+
+        if ((extFloat || extHalf) && testFboFormat(gl.RGBA16F, gl.HALF_FLOAT)) {
+          fboInternal = gl.RGBA16F;
+          fboType = gl.HALF_FLOAT;
+          isHdrFbo = true;
+        } else if (extFloat && testFboFormat(gl.RGBA32F, gl.FLOAT)) {
+          fboInternal = gl.RGBA32F;
+          fboType = gl.FLOAT;
+          isHdrFbo = true;
+        }
+
+        function compile(type, src) {
+          const sh = gl.createShader(type);
+          gl.shaderSource(sh, src);
+          gl.compileShader(sh);
+          if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+            console.warn('CRT shader compile:', gl.getShaderInfoLog(sh));
+            gl.deleteShader(sh);
+            return null;
+          }
+          return sh;
+        }
+
+        function link(vsSrc, fsSrc) {
+          const vs = compile(gl.VERTEX_SHADER, vsSrc);
+          const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+          if (!vs || !fs) return null;
+          const p = gl.createProgram();
+          gl.attachShader(p, vs);
+          gl.attachShader(p, fs);
+          gl.linkProgram(p);
+          gl.deleteShader(vs);
+          gl.deleteShader(fs);
+          if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+            console.warn('CRT program link:', gl.getProgramInfoLog(p));
+            gl.deleteProgram(p);
+            return null;
+          }
+          return p;
+        }
+
+        // Shared fullscreen triangle vertex shader
+        const FULLSCREEN_VS = `#version 300 es
+precision highp float;
+out vec2 vUv;
+void main() {
+  vec2 pos = vec2(
+    (gl_VertexID == 1) ? 3.0 : -1.0,
+    (gl_VertexID == 2) ? 3.0 : -1.0
+  );
+  vUv = pos * 0.5 + 0.5;
+  gl_Position = vec4(pos, 0.0, 1.0);
+}`;
+
+        // Pass 1: Coupled-ODE Dual-Component Phosphor Persistence Decay
+        const DECAY_FS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+uniform sampler2D uPrev;
+uniform vec3 uDecay;
+uniform float uCascade;
+uniform float uFloorSub;
+void main() {
+  vec3 col = texture(uPrev, vUv).rgb;
+  vec3 decayed = col * uDecay;
+  // P7 Dual-Layer Cascade ODE: fast ZnS:Ag blue-UV flash decay pumps
+  // long-persistence (Zn,Cd)S:Cu warm amber-gold afterglow (R > G >> B)
+  if (uCascade > 0.001) {
+    float deltaB = max(col.b - decayed.b, 0.0) * uCascade;
+    decayed.r += deltaB * 0.96;
+    decayed.g += deltaB * 0.46;
+  }
+  col = max(vec3(0.0), decayed - vec3(uFloorSub));
+  fragColor = vec4(col, 1.0);
+}`;
+
+        // Pass 2: Analytical Integrated Gaussian Electron Beam Segment Shader
+        const BEAM_VS = `#version 300 es
+precision highp float;
+layout(location = 0) in vec2 aP0;
+layout(location = 1) in vec2 aP1;
+layout(location = 2) in vec4 aMeta;
+uniform vec2 uScopeToNdc;
+uniform float uMargin;
+out float vAlong;
+out float vPerp;
+out float vLen;
+out vec4 vMeta;
+void main() {
+  vec2 d = aP1 - aP0;
+  float len = length(d);
+  vec2 dir = (len > 1e-5) ? (d / len) : vec2(1.0, 0.0);
+  vec2 nrm = vec2(-dir.y, dir.x);
+  float s = (gl_VertexID == 0 || gl_VertexID == 1) ? -1.0 : 1.0;
+  float t = (gl_VertexID == 0 || gl_VertexID == 2) ? -1.0 : 1.0;
+  float along = (s < 0.0) ? -uMargin : (len + uMargin);
+  float perp = t * uMargin;
+  vec2 pos = aP0 + dir * along + nrm * perp;
+  vAlong = along;
+  vPerp = perp;
+  vLen = len;
+  vMeta = aMeta;
+  gl_Position = vec4(pos * uScopeToNdc, 0.0, 1.0);
+}`;
+
+        const BEAM_FS = `#version 300 es
+precision highp float;
+in float vAlong;
+in float vPerp;
+in float vLen;
+in vec4 vMeta;
+out vec4 fragColor;
+uniform float uSigmaCore;
+uniform float uSigmaHalo;
+uniform float uGain;
+uniform vec3 uPhosphor;
+uniform vec3 uAfterglow;
+uniform float uCascade;
+uniform float uChromatic;
+
+float erfApprox(float x) {
+  float s = sign(x);
+  float a = abs(x);
+  float t = 1.0 / (1.0 + 0.3275911 * a);
+  float y = 1.0 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * exp(-a * a);
+  return s * y;
+}
+
+float integratedGaussian(float u, float v, float len, float sig) {
+  float invSig = 1.0 / max(sig, 1e-4);
+  float gPerp = exp(-0.5 * v * v * invSig * invSig);
+  if (len < 0.0005 * sig) {
+    return gPerp * exp(-0.5 * u * u * invSig * invSig);
+  }
+  float k = invSig * 0.70710678;
+  float e1 = erfApprox(u * k);
+  float e2 = erfApprox((u - len) * k);
+  // Bounded [0..1] telescoping erf integral so adjacent segments seamlessly sum
+  // without subdivision blow-up regardless of sigma.
+  return gPerp * max(0.5 * (e1 - e2), 0.0);
+}
+
+vec3 chromaPalette(float ph, float kind) {
+  if (kind > 1.5 && kind < 2.5) {
+    return vec3(1.1, 0.42, 0.85);
+  }
+  vec3 c = 0.58 + 0.45 * cos(6.28318 * (ph + vec3(0.0, 0.33, 0.67)));
+  return max(c, vec3(0.12));
+}
+
+void main() {
+  // Velocity-dependent physical electron beam dwell: slow vertices & zero-length
+  // constellation/head spots burn incandescent while fast flyback segments turn wispy.
+  float isSpot = step(vLen, 0.0005 * uSigmaCore);
+  float sigC = mix(uSigmaCore, uSigmaCore * 1.45, isSpot);
+  float sigH = mix(uSigmaHalo, uSigmaHalo * 1.35, isSpot);
+
+  float core = integratedGaussian(vAlong, vPerp, vLen, sigC);
+  float halo = integratedGaussian(vAlong, vPerp, vLen, sigH);
+
+  float vel = (vMeta.w > 0.5) ? clamp(0.025 / (vLen + 0.009), 0.02, 2.8) : 0.88;
+  float energy = (core * 1.0 + halo * mix(0.09, 0.14, isSpot)) * vel * vMeta.x * uGain;
+
+  vec3 col = uPhosphor;
+  if (uChromatic > 0.5) {
+    col = chromaPalette(vMeta.y, vMeta.z);
+  } else if (vMeta.z > 2.5) {
+    // Chaotic manifold ribbon: P7 renders older orbits in warm (Zn,Cd)S:Cu amber-gold
+    // while the leading electron beam head flashes electric ZnS:Ag blue-white!
+    float headMix = smoothstep(0.84, 0.985, vMeta.y);
+    col = mix(uAfterglow, uPhosphor, headMix);
+  } else if (vMeta.z > 1.5) {
+    // Channel 2 subtle hue shift in non-RGB phosphors for crisp dual-trace clarity
+    col = mix(uPhosphor, vec3(uPhosphor.b * 0.72 + 0.14, uPhosphor.r + 0.45, uPhosphor.g * 0.85), 0.42);
+  } else if (uCascade > 0.5 && vMeta.z > 0.5) {
+    // Faint transition/flyback filaments in P7 stay subtly warm amber
+    col = uAfterglow * 0.85;
+  }
+
+  // Hot white-core incandescence concentrated tightly in the focal center
+  float hotCore = core * core * vel * vMeta.x * uGain * mix(0.24, 0.48, isSpot);
+  vec3 outCol = col * energy + vec3(0.55, 0.58, 0.56) * hotCore;
+  fragColor = vec4(outCol, 1.0);
+}`;
+
+        // Pass 3: Separable 9-Tap Optical Phosphor Bloom
+        const BLUR_FS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+uniform sampler2D uTex;
+uniform vec2 uDir;
+uniform float uThresh;
+void main() {
+  const float w0 = 0.227027;
+  const float w1 = 0.1945946;
+  const float w2 = 0.1216216;
+  const float w3 = 0.054054;
+  const float w4 = 0.016216;
+  vec3 c = texture(uTex, vUv).rgb * w0;
+  c += (texture(uTex, vUv + uDir * 1.3846).rgb + texture(uTex, vUv - uDir * 1.3846).rgb) * w1;
+  c += (texture(uTex, vUv + uDir * 3.2307).rgb + texture(uTex, vUv - uDir * 3.2307).rgb) * w2;
+  c += (texture(uTex, vUv + uDir * 5.0).rgb + texture(uTex, vUv - uDir * 5.0).rgb) * w3;
+  c += (texture(uTex, vUv + uDir * 7.0).rgb + texture(uTex, vUv - uDir * 7.0).rgb) * w4;
+  if (uThresh > 0.0) {
+    float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    c *= smoothstep(uThresh, uThresh + 0.45, lum);
+  }
+  fragColor = vec4(c, 1.0);
+}`;
+
+        // Pass 4: Final Curved CRT Glass Optics, Backlit 10x8 Graticule & Tone Mapper
+        const COMPOSITE_FS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+uniform sampler2D uTrace;
+uniform sampler2D uBloom;
+uniform vec2 uRes;
+uniform vec2 uNdcToScope;
+uniform vec3 uBg;
+uniform vec3 uGratCol;
+uniform float uGratAmt;
+uniform float uBloomAmt;
+uniform float uTime;
+uniform float uShowTrig;
+uniform float uTrigX;
+uniform float uTrigY;
+uniform float uIsHdr;
+
+vec2 barrel(vec2 uv) {
+  vec2 c = uv * 2.0 - 1.0;
+  float r2 = dot(c, c);
+  c *= 1.0 + 0.048 * r2 + 0.014 * r2 * r2;
+  return c * 0.5 + 0.5;
+}
+
+float hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+void main() {
+  vec2 cuv = barrel(vUv);
+  vec2 ndc = cuv * 2.0 - 1.0;
+  vec2 sc = ndc * uNdcToScope;
+
+  // Soft curved CRT bezel shadow near extreme edges
+  vec2 edge = abs(ndc);
+  float bezel = smoothstep(1.06, 0.965, max(edge.x, edge.y));
+  float cornerVig = 1.0 - 0.3 * dot(ndc * vec2(0.75, 0.9), ndc * vec2(0.75, 0.9));
+
+  vec3 trace = vec3(0.0);
+  vec3 bloom = vec3(0.0);
+  if (cuv.x >= 0.0 && cuv.x <= 1.0 && cuv.y >= 0.0 && cuv.y <= 1.0) {
+    trace = texture(uTrace, cuv).rgb;
+    bloom = texture(uBloom, cuv).rgb;
+  }
+
+  // Compensate dynamic range when running on RGBA8 fallback
+  float hdrScale = (uIsHdr > 0.5) ? 1.0 : 1.65;
+  trace *= hdrScale;
+  bloom *= hdrScale;
+
+  // ---- Backlit Etched Tektronix 10x8 Graticule (exact square divisions) ----
+  float grat = 0.0;
+  if (uGratAmt > 0.005) {
+    // 1 division = 0.25 scope units -> [-1.25..+1.25] x [-1.0..+1.0] = 10x8 divs
+    vec2 pxScope = fwidth(sc);
+    vec2 divCoord = sc * 4.0; // 1.0 per division
+    vec2 distGrid = abs(fract(divCoord + 0.5) - 0.5) / max(pxScope * 4.0, vec2(1e-4));
+    float majorLine = 1.0 - smoothstep(0.55, 1.55, min(distGrid.x, distGrid.y));
+
+    // Inside calibrated 10x8 reticle vs faint extended glass grid
+    float inBox = step(abs(sc.x), 1.253) * step(abs(sc.y), 1.003);
+    float borderX = abs(abs(sc.x) - 1.25) / max(pxScope.x, 1e-4);
+    float borderY = abs(abs(sc.y) - 1.0) / max(pxScope.y, 1e-4);
+    float frame = (1.0 - smoothstep(0.8, 2.0, min(borderX, borderY))) *
+                  step(abs(sc.x), 1.256) * step(abs(sc.y), 1.006);
+
+    // Center axes
+    float axX = 1.0 - smoothstep(0.65, 1.8, abs(sc.y) / max(pxScope.y, 1e-4));
+    float axY = 1.0 - smoothstep(0.65, 1.8, abs(sc.x) / max(pxScope.x, 1e-4));
+    float centerAxes = max(axX, axY) * inBox;
+
+    // 0.2-division sub-tick marks along center X and Y axes
+    vec2 subCoord = sc * 20.0; // 5 ticks per division
+    vec2 distSub = abs(fract(subCoord + 0.5) - 0.5) / max(pxScope * 20.0, vec2(1e-4));
+    float tickOnX = (1.0 - smoothstep(0.5, 1.4, distSub.x)) * step(abs(sc.y), 0.022) * inBox;
+    float tickOnY = (1.0 - smoothstep(0.5, 1.4, distSub.y)) * step(abs(sc.x), 0.022) * inBox;
+
+    // 10% / 90% Tektronix rise-time dotted horizontal reference marks at y = ±0.75
+    float rtLine = (1.0 - smoothstep(0.5, 1.5, abs(abs(sc.y) - 0.75) / max(pxScope.y, 1e-4))) *
+                   step(0.55, fract(sc.x * 16.0)) * inBox * 0.42;
+
+    grat = majorLine * mix(0.04, 0.24, inBox) +
+           frame * 0.40 +
+           centerAxes * 0.34 +
+           max(tickOnX, tickOnY) * 0.50 +
+           rtLine;
+    grat *= uGratAmt;
+  }
+
+  // Trigger-level dashed line + precision amber trigger crosshair reticle in Timebase engine
+  float trigMark = 0.0;
+  if (uShowTrig > 0.5) {
+    vec2 pxScope = fwidth(sc);
+    float dTy = abs(sc.y - uTrigY) / max(pxScope.y, 1e-4);
+    float dTx = abs(sc.x - uTrigX) / max(pxScope.x, 1e-4);
+    float dash = step(0.42, fract(sc.x * 10.0));
+    float hLine = (1.0 - smoothstep(0.6, 1.7, dTy)) * dash * step(abs(sc.x), 1.25) * 0.32;
+    // Crisp crosshair + diamond marker centered at exact trigger lock point (uTrigX, uTrigY)
+    vec2 td = abs(sc - vec2(uTrigX, uTrigY));
+    float crossH = (1.0 - smoothstep(0.6, 1.6, dTy)) * step(td.x, 0.055);
+    float crossV = (1.0 - smoothstep(0.6, 1.6, dTx)) * step(td.y, 0.055);
+    float diamond = 1.0 - smoothstep(0.6, 1.7, abs((td.x + td.y) - 0.032) / max(pxScope.x, 1e-4));
+    trigMark = max(hLine, max(max(crossH, crossV) * 0.85, diamond * 0.9));
+  }
+
+  // Deep-obsidian unexcited CRT phosphor glass + subtle physical curved glass reflection
+  float glassSpec = exp(-pow(length(ndc - vec2(-0.55, 0.62)) * 1.18, 2.0)) * 0.0026;
+  vec3 glassBg = uBg * (0.72 + 0.48 * cornerVig) + vec3(glassSpec);
+
+  // Combine crisp phosphor trace + rich optical bloom + backlit graticule
+  vec3 raw = glassBg +
+             uGratCol * grat * 0.28 +
+             vec3(1.0, 0.68, 0.22) * trigMark +
+             trace * 1.12 +
+             bloom * (0.28 + (1.0 - uBloomAmt) * 0.48);
+
+  // White-hot incandescent core compression ONLY at intense slow/dwelling beam spots
+  float lum = max(trace.r, max(trace.g, trace.b));
+  vec3 whiteHot = vec3(0.95, 1.0, 0.98) * (smoothstep(1.05, 3.8, lum) * 0.52);
+  vec3 col = raw + whiteHot;
+  col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
+
+  // Subtle phosphor screen micro-scan/matte coating
+  float matte = 0.988 + 0.012 * sin(gl_FragCoord.y * 1.5707);
+  col *= matte * cornerVig * bezel;
+
+  // Gamma encode + subtle post-gamma matte phosphor grain (no linear noise lift!)
+  col = pow(max(col, vec3(0.0)), vec3(1.0 / 2.2));
+  float grain = (hash12(gl_FragCoord.xy + fract(uTime) * 61.0) - 0.5) * 0.012;
+  col = clamp(col + vec3(grain) * bezel, 0.0, 1.0);
+  fragColor = vec4(col, 1.0);
+}`;
+
+        const progDecay = link(FULLSCREEN_VS, DECAY_FS);
+        const progBeam = link(BEAM_VS, BEAM_FS);
+        const progBlur = link(FULLSCREEN_VS, BLUR_FS);
+        const progComp = link(FULLSCREEN_VS, COMPOSITE_FS);
+        if (!progDecay || !progBeam || !progBlur || !progComp) return null;
+
+        const uDecay = {
+          prev: gl.getUniformLocation(progDecay, 'uPrev'),
+          decay: gl.getUniformLocation(progDecay, 'uDecay'),
+          cascade: gl.getUniformLocation(progDecay, 'uCascade'),
+          floorSub: gl.getUniformLocation(progDecay, 'uFloorSub')
+        };
+        const uBeam = {
+          scopeToNdc: gl.getUniformLocation(progBeam, 'uScopeToNdc'),
+          margin: gl.getUniformLocation(progBeam, 'uMargin'),
+          sigmaCore: gl.getUniformLocation(progBeam, 'uSigmaCore'),
+          sigmaHalo: gl.getUniformLocation(progBeam, 'uSigmaHalo'),
+          gain: gl.getUniformLocation(progBeam, 'uGain'),
+          phosphor: gl.getUniformLocation(progBeam, 'uPhosphor'),
+          afterglow: gl.getUniformLocation(progBeam, 'uAfterglow'),
+          cascade: gl.getUniformLocation(progBeam, 'uCascade'),
+          chromatic: gl.getUniformLocation(progBeam, 'uChromatic')
+        };
+        const uBlur = {
+          tex: gl.getUniformLocation(progBlur, 'uTex'),
+          dir: gl.getUniformLocation(progBlur, 'uDir'),
+          thresh: gl.getUniformLocation(progBlur, 'uThresh')
+        };
+        const uComp = {
+          trace: gl.getUniformLocation(progComp, 'uTrace'),
+          bloom: gl.getUniformLocation(progComp, 'uBloom'),
+          res: gl.getUniformLocation(progComp, 'uRes'),
+          ndcToScope: gl.getUniformLocation(progComp, 'uNdcToScope'),
+          bg: gl.getUniformLocation(progComp, 'uBg'),
+          gratCol: gl.getUniformLocation(progComp, 'uGratCol'),
+          gratAmt: gl.getUniformLocation(progComp, 'uGratAmt'),
+          bloomAmt: gl.getUniformLocation(progComp, 'uBloomAmt'),
+          time: gl.getUniformLocation(progComp, 'uTime'),
+          showTrig: gl.getUniformLocation(progComp, 'uShowTrig'),
+          trigX: gl.getUniformLocation(progComp, 'uTrigX'),
+          trigY: gl.getUniformLocation(progComp, 'uTrigY'),
+          isHdr: gl.getUniformLocation(progComp, 'uIsHdr')
+        };
+
+        // Empty VAO for fullscreen triangle passes
+        const emptyVao = gl.createVertexArray();
+
+        // Instanced segment VAO + dynamic VBO
+        const beamVao = gl.createVertexArray();
+        const beamVbo = gl.createBuffer();
+        gl.bindVertexArray(beamVao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, beamVbo);
+        gl.bufferData(gl.ARRAY_BUFFER, segData.byteLength, gl.DYNAMIC_DRAW);
+        const stride = FLOATS_PER_SEG * 4;
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, stride, 0);
+        gl.vertexAttribDivisor(0, 1);
+        gl.enableVertexAttribArray(1);
+        gl.vertexAttribPointer(1, 2, gl.FLOAT, false, stride, 8);
+        gl.vertexAttribDivisor(1, 1);
+        gl.enableVertexAttribArray(2);
+        gl.vertexAttribPointer(2, 4, gl.FLOAT, false, stride, 16);
+        gl.vertexAttribDivisor(2, 1);
+        gl.bindVertexArray(null);
+
+        // Ping-pong persistence & quarter-res bloom FBOs
+        function makeTarget(w, h) {
+          const tex = gl.createTexture();
+          gl.bindTexture(gl.TEXTURE_2D, tex);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          gl.texImage2D(
+            gl.TEXTURE_2D,
+            0,
+            fboInternal,
+            w,
+            h,
+            0,
+            gl.RGBA,
+            fboType,
+            null
+          );
+          const fb = gl.createFramebuffer();
+          gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+          gl.framebufferTexture2D(
+            gl.FRAMEBUFFER,
+            gl.COLOR_ATTACHMENT0,
+            gl.TEXTURE_2D,
+            tex,
+            0
+          );
+          gl.clearColor(0, 0, 0, 1);
+          gl.clear(gl.COLOR_BUFFER_BIT);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          return {fb, tex, w, h};
+        }
+
+        function destroyTarget(t) {
+          if (!t) return;
+          gl.deleteFramebuffer(t.fb);
+          gl.deleteTexture(t.tex);
+        }
+
+        let W = 2,
+          H = 2,
+          BW = 2,
+          BH = 2;
+        let persist = [null, null];
+        let bloom = [null, null];
+        let ping = 0;
+
+        function resize(w, h) {
+          W = Math.max(2, w | 0);
+          H = Math.max(2, h | 0);
+          BW = Math.max(2, (W / 4) | 0);
+          BH = Math.max(2, (H / 4) | 0);
+          canvasEl.width = W;
+          canvasEl.height = H;
+          destroyTarget(persist[0]);
+          destroyTarget(persist[1]);
+          destroyTarget(bloom[0]);
+          destroyTarget(bloom[1]);
+          persist = [makeTarget(W, H), makeTarget(W, H)];
+          bloom = [makeTarget(BW, BH), makeTarget(BW, BH)];
+          ping = 0;
+        }
+
+        function clearPhosphor() {
+          for (let i = 0; i < 2; i++) {
+            if (!persist[i]) continue;
+            gl.bindFramebuffer(gl.FRAMEBUFFER, persist[i].fb);
+            gl.clearColor(0, 0, 0, 1);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+          }
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        }
+
+        function render(dt, elapsed, freeze) {
+          const phos = PHOSPHORS[state.phosphor] || PHOSPHORS.P31;
+          const prev = persist[ping];
+          const curr = persist[1 - ping];
+
+          // Isotropic scope scale so 10x8 reticle has exact square divisions on every viewport
+          const pxPerUnit = Math.min(W / 2.74, H / 2.18);
+          const scopeToNdcX = (pxPerUnit * 2.0) / W;
+          const scopeToNdcY = (pxPerUnit * 2.0) / H;
+
+          let traceTarget = prev;
+
+          if (!freeze) {
+            // Pass 1: Coupled-ODE Exponential Phosphor Decay
+            let persScale = 0.06 + Math.pow(state.persist, 2.2) * 1.9;
+            // Keep scrolling Hershey vector text razor-crisp without heavy multi-frame ghost smear
+            if (state.engine === 2 && state.presets[2] === 2) {
+              persScale = Math.min(persScale, 0.24);
+            }
+            const dR = Math.exp(
+              -dt / Math.max(0.015, phos.decayBase[0] * persScale)
+            );
+            const dG = Math.exp(
+              -dt / Math.max(0.015, phos.decayBase[1] * persScale)
+            );
+            const dB = Math.exp(
+              -dt / Math.max(0.012, phos.decayBase[2] * persScale)
+            );
+
+            gl.disable(gl.BLEND);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, curr.fb);
+            gl.viewport(0, 0, W, H);
+            gl.useProgram(progDecay);
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, prev.tex);
+            gl.uniform1i(uDecay.prev, 0);
+            gl.uniform3f(uDecay.decay, dR, dG, dB);
+            gl.uniform1f(uDecay.cascade, phos.cascade);
+            gl.uniform1f(uDecay.floorSub, isHdrFbo ? 0.00018 : 0.0032);
+            gl.bindVertexArray(emptyVao);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+            // Pass 2: Electron Beam Energy Deposition (Additive)
+            if (segCount > 0) {
+              gl.enable(gl.BLEND);
+              gl.blendFunc(gl.ONE, gl.ONE);
+              gl.useProgram(progBeam);
+
+              const focusInv = 1.0 - state.focus * 0.78;
+              const sigmaCore = 0.00145 + focusInv * 0.0031;
+              const sigmaHalo = sigmaCore * 3.35;
+              const margin = sigmaHalo * 3.2;
+              const persComp = 1.0 / (0.72 + persScale * 0.68);
+
+              gl.uniform2f(uBeam.scopeToNdc, scopeToNdcX, scopeToNdcY);
+              gl.uniform1f(uBeam.margin, margin);
+              gl.uniform1f(uBeam.sigmaCore, sigmaCore);
+              gl.uniform1f(uBeam.sigmaHalo, sigmaHalo);
+              gl.uniform1f(
+                uBeam.gain,
+                state.intensity * (isHdrFbo ? 0.36 : 0.24) * persComp
+              );
+              gl.uniform3fv(uBeam.phosphor, phos.beam);
+              gl.uniform3fv(uBeam.afterglow, phos.afterglow || phos.beam);
+              gl.uniform1f(uBeam.cascade, phos.cascade);
+              gl.uniform1f(uBeam.chromatic, phos.chromatic);
+
+              gl.bindVertexArray(beamVao);
+              gl.bindBuffer(gl.ARRAY_BUFFER, beamVbo);
+              gl.bufferSubData(
+                gl.ARRAY_BUFFER,
+                0,
+                segData.subarray(0, segCount * FLOATS_PER_SEG)
+              );
+              gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, segCount);
+              gl.disable(gl.BLEND);
+            }
+
+            traceTarget = curr;
+            ping = 1 - ping;
+          }
+
+          // Pass 3: Two-Stage Quarter-Res Optical Bloom
+          gl.disable(gl.BLEND);
+          gl.useProgram(progBlur);
+          gl.bindVertexArray(emptyVao);
+          gl.viewport(0, 0, BW, BH);
+
+          // Horizontal bright-pass blur
+          gl.bindFramebuffer(gl.FRAMEBUFFER, bloom[0].fb);
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, traceTarget.tex);
+          gl.uniform1i(uBlur.tex, 0);
+          gl.uniform2f(uBlur.dir, 1.35 / BW, 0.0);
+          gl.uniform1f(uBlur.thresh, isHdrFbo ? 0.2 : 0.12);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+          // Vertical blur
+          gl.bindFramebuffer(gl.FRAMEBUFFER, bloom[1].fb);
+          gl.bindTexture(gl.TEXTURE_2D, bloom[0].tex);
+          gl.uniform2f(uBlur.dir, 0.0, 1.35 / BH);
+          gl.uniform1f(uBlur.thresh, 0.0);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+          // Second wide halo blur pass
+          gl.bindFramebuffer(gl.FRAMEBUFFER, bloom[0].fb);
+          gl.bindTexture(gl.TEXTURE_2D, bloom[1].tex);
+          gl.uniform2f(uBlur.dir, 2.4 / BW, 0.0);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+          gl.bindFramebuffer(gl.FRAMEBUFFER, bloom[1].fb);
+          gl.bindTexture(gl.TEXTURE_2D, bloom[0].tex);
+          gl.uniform2f(uBlur.dir, 0.0, 2.4 / BH);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+          // Pass 4: Curved CRT Optics, Graticule & ACES Phosphor Composite
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          gl.viewport(0, 0, W, H);
+          gl.useProgram(progComp);
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, traceTarget.tex);
+          gl.uniform1i(uComp.trace, 0);
+          gl.activeTexture(gl.TEXTURE1);
+          gl.bindTexture(gl.TEXTURE_2D, bloom[1].tex);
+          gl.uniform1i(uComp.bloom, 1);
+          gl.uniform2f(uComp.res, W, H);
+          gl.uniform2f(uComp.ndcToScope, 1.0 / scopeToNdcX, 1.0 / scopeToNdcY);
+          gl.uniform3fv(uComp.bg, phos.bg);
+          gl.uniform3fv(uComp.gratCol, phos.grat);
+          gl.uniform1f(uComp.gratAmt, state.graticule);
+          gl.uniform1f(uComp.bloomAmt, state.focus);
+          gl.uniform1f(uComp.time, elapsed);
+          gl.uniform1f(uComp.showTrig, telemetry.showTrigLine ? 1.0 : 0.0);
+          gl.uniform1f(uComp.trigX, telemetry.trigLineX);
+          gl.uniform1f(uComp.trigY, telemetry.trigLineY);
+          gl.uniform1f(uComp.isHdr, isHdrFbo ? 1.0 : 0.0);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+        }
+
+        return {
+          kind: isHdrFbo ? 'WEBGL2 HDR' : 'WEBGL2 8B',
+          resize,
+          render,
+          clearPhosphor
+        };
+      }
+
+      function createCanvas2DRenderer(canvasEl) {
+        const ctx = canvasEl.getContext('2d');
+        let W = 2,
+          H = 2;
+
+        function resize(w, h) {
+          W = Math.max(2, w | 0);
+          H = Math.max(2, h | 0);
+          canvasEl.width = W;
+          canvasEl.height = H;
+          ctx.fillStyle = '#020504';
+          ctx.fillRect(0, 0, W, H);
+        }
+
+        function clearPhosphor() {
+          ctx.fillStyle = '#020504';
+          ctx.fillRect(0, 0, W, H);
+        }
+
+        function render(dt, elapsed, freeze) {
+          if (freeze) return;
+          const phos = PHOSPHORS[state.phosphor] || PHOSPHORS.P31;
+          const fade = clamp(
+            1.0 - Math.exp(-dt / (0.04 + state.persist * 0.52)),
+            0.03,
+            0.65
+          );
+          ctx.globalCompositeOperation = 'source-over';
+          const bgR = Math.round(Math.pow(phos.bg[0], 1 / 2.2) * 140);
+          const bgG = Math.round(Math.pow(phos.bg[1], 1 / 2.2) * 140);
+          const bgB = Math.round(Math.pow(phos.bg[2], 1 / 2.2) * 140);
+          ctx.fillStyle = `rgba(${bgR},${bgG},${bgB},${fade.toFixed(3)})`;
+          ctx.fillRect(0, 0, W, H);
+
+          const cx = W * 0.5;
+          const cy = H * 0.5;
+          const sc = Math.min(W / 2.74, H / 2.18);
+
+          // Graticule 10x8
+          if (state.graticule > 0.01) {
+            const gAlpha = state.graticule * 0.22;
+            ctx.strokeStyle = `rgba(${(phos.grat[0] * 255) | 0},${(phos.grat[1] * 255) | 0},${(phos.grat[2] * 255) | 0},${gAlpha.toFixed(3)})`;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (let gx = -5; gx <= 5; gx++) {
+              const x = cx + gx * 0.25 * sc;
+              ctx.moveTo(x, cy - sc);
+              ctx.lineTo(x, cy + sc);
+            }
+            for (let gy = -4; gy <= 4; gy++) {
+              const y = cy + gy * 0.25 * sc;
+              ctx.moveTo(cx - 1.25 * sc, y);
+              ctx.lineTo(cx + 1.25 * sc, y);
+            }
+            ctx.stroke();
+          }
+
+          // Trigger crosshair in Timebase
+          if (telemetry.showTrigLine) {
+            const tx = cx + telemetry.trigLineX * sc;
+            const ty = cy - telemetry.trigLineY * sc;
+            ctx.strokeStyle = 'rgba(255,174,58,0.45)';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([6, 6]);
+            ctx.beginPath();
+            ctx.moveTo(cx - 1.25 * sc, ty);
+            ctx.lineTo(cx + 1.25 * sc, ty);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.beginPath();
+            ctx.moveTo(tx - 8, ty);
+            ctx.lineTo(tx + 8, ty);
+            ctx.moveTo(tx, ty - 8);
+            ctx.lineTo(tx, ty + 8);
+            ctx.stroke();
+          }
+
+          // Additive phosphor segments & glowing dwell spots
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.lineCap = 'round';
+          const isP7 = phos.id === 'P7';
+          const br = isP7 ? 255 : Math.min(255, (phos.beam[0] * 255) | 0);
+          const bg = isP7 ? 168 : Math.min(255, (phos.beam[1] * 255) | 0);
+          const bb = isP7 ? 38 : Math.min(255, (phos.beam[2] * 255) | 0);
+
+          for (let i = 0; i < segCount; i++) {
+            const o = i * FLOATS_PER_SEG;
+            const x0 = cx + segData[o] * sc;
+            const y0 = cy - segData[o + 1] * sc;
+            const x1 = cx + segData[o + 2] * sc;
+            const y1 = cy - segData[o + 3] * sc;
+            const inten = segData[o + 4];
+            const phase = segData[o + 5];
+            const kind = segData[o + 6];
+            const len = Math.hypot(
+              segData[o + 2] - segData[o],
+              segData[o + 3] - segData[o + 1]
+            );
+            const vel = 1.0 / (1.0 + len * 18.0);
+            const alpha = clamp(
+              inten * vel * state.intensity * 0.65,
+              0.02,
+              0.95
+            );
+
+            let strokeCol;
+            if (phos.chromatic > 0.5) {
+              const hue = (phase * 360) | 0;
+              strokeCol = `hsla(${hue}, 95%, 65%, ${alpha.toFixed(3)})`;
+            } else if (isP7 && kind > 2.5 && phase > 0.9) {
+              strokeCol = `rgba(130,198,255,${alpha.toFixed(3)})`;
+            } else {
+              strokeCol = `rgba(${br},${bg},${bb},${alpha.toFixed(3)})`;
+            }
+
+            if (len < 1e-4) {
+              // Crisp circular constellation / head dwell spot
+              const r = 1.6 + (1.0 - state.focus) * 2.4;
+              ctx.fillStyle = strokeCol;
+              ctx.beginPath();
+              ctx.arc(x0, y0, r * 1.5, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillStyle = isP7
+                ? `rgba(195,232,255,${Math.min(1, alpha * 0.9).toFixed(3)})`
+                : `rgba(245,255,250,${Math.min(1, alpha * 0.85).toFixed(3)})`;
+              ctx.beginPath();
+              ctx.arc(x0, y0, r * 0.75, 0, Math.PI * 2);
+              ctx.fill();
+              continue;
+            }
+
+            ctx.strokeStyle = strokeCol;
+            ctx.lineWidth = 1.8 + (1.0 - state.focus) * 4.0;
+            ctx.beginPath();
+            ctx.moveTo(x0, y0);
+            ctx.lineTo(x1, y1);
+            ctx.stroke();
+
+            ctx.strokeStyle = isP7
+              ? `rgba(185,228,255,${(alpha * 0.75).toFixed(3)})`
+              : `rgba(245,255,250,${(alpha * 0.65).toFixed(3)})`;
+            ctx.lineWidth = 1.0;
+            ctx.beginPath();
+            ctx.moveTo(x0, y0);
+            ctx.lineTo(x1, y1);
+            ctx.stroke();
+          }
+          ctx.globalCompositeOperation = 'source-over';
+        }
+
+        return {
+          kind: 'CANVAS 2D',
+          resize,
+          render,
+          clearPhosphor
+        };
+      }
+
+      renderer = createWebGL2Renderer(canvas) || createCanvas2DRenderer(canvas);
+
+      function handleResize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = Math.round(window.innerWidth * dpr);
+        const h = Math.round(window.innerHeight * dpr);
+        renderer.resize(w, h);
+      }
+      window.addEventListener('resize', handleResize);
+      handleResize();
+
+      // =========================================================================
+      // UI Construction (Zero innerHTML with dynamic data!)
+      // =========================================================================
+      const engineTabsEl = document.getElementById('engineTabs');
+      const phosphorPillsEl = document.getElementById('phosphorPills');
+      const presetChipsEl = document.getElementById('presetChips');
+      const contextToolsEl = document.getElementById('contextTools');
+      const knobDeckEl = document.getElementById('knobDeck');
+
+      const btnAudio = document.getElementById('btnAudio');
+      const btnHold = document.getElementById('btnHold');
+      const btnKnobs = document.getElementById('btnKnobs');
+      const btnBare = document.getElementById('btnBare');
+      const btnSnap = document.getElementById('btnSnap');
+
+      const kIntensity = document.getElementById('kIntensity');
+      const kPersist = document.getElementById('kPersist');
+      const kFocus = document.getElementById('kFocus');
+      const kGrat = document.getElementById('kGrat');
+      const kParamA = document.getElementById('kParamA');
+      const kParamB = document.getElementById('kParamB');
+      const kParamC = document.getElementById('kParamC');
+
+      const valIntensity = document.getElementById('valIntensity');
+      const valPersist = document.getElementById('valPersist');
+      const valFocus = document.getElementById('valFocus');
+      const valGrat = document.getElementById('valGrat');
+      const lblParamA = document.getElementById('lblParamA');
+      const lblParamB = document.getElementById('lblParamB');
+      const lblParamC = document.getElementById('lblParamC');
+      const valParamA = document.getElementById('valParamA');
+      const valParamB = document.getElementById('valParamB');
+      const valParamC = document.getElementById('valParamC');
+
+      const badgeSub = document.getElementById('badgeSub');
+      const tFreqLbl = document.getElementById('tFreqLbl');
+      const tFreq = document.getElementById('tFreq');
+      const tSci1Wrap = document.getElementById('tSci1Wrap');
+      const tSci1Lbl = document.getElementById('tSci1Lbl');
+      const tSci1Val = document.getElementById('tSci1Val');
+      const tSci2Wrap = document.getElementById('tSci2Wrap');
+      const tSci2Lbl = document.getElementById('tSci2Lbl');
+      const tSci2Val = document.getElementById('tSci2Val');
+      const tVpp = document.getElementById('tVpp');
+      const tVrms = document.getElementById('tVrms');
+      const tBeam = document.getElementById('tBeam');
+      const tEngine = document.getElementById('tEngine');
+      const tStatus = document.getElementById('tStatus');
+
+      function clearEl(el) {
+        while (el.firstChild) el.removeChild(el.firstChild);
+      }
+
+      // Build Engine Tabs
+      const engineTabBtns = [];
+      ENGINES.forEach((eng, idx) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'ctrl';
+        b.setAttribute('role', 'tab');
+        const cap = document.createElement('span');
+        cap.className = 'keycap';
+        cap.textContent = String(idx + 1);
+        b.appendChild(cap);
+        b.appendChild(document.createTextNode(eng.name));
+        b.addEventListener('click', () => selectEngine(idx));
+        engineTabsEl.appendChild(b);
+        engineTabBtns.push(b);
+      });
+
+      // Build Phosphor Pills
+      const phosphorBtns = {};
+      Object.values(PHOSPHORS).forEach((ph) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'ctrl';
+        b.title = ph.desc;
+        const dot = document.createElement('span');
+        dot.className = 'pdot ' + ph.cssDot;
+        b.appendChild(dot);
+        b.appendChild(document.createTextNode(ph.name));
+        b.addEventListener('click', () => selectPhosphor(ph.id));
+        phosphorPillsEl.appendChild(b);
+        phosphorBtns[ph.id] = b;
+      });
+
+      function selectEngine(idx) {
+        if (state.engine === 3 && idx !== 3 && audio.micStatus === 'LIVE') {
+          stopMicrophone(false);
+        }
+        state.engine = idx;
+        saveState();
+        renderer.clearPhosphor();
+        audio.lastSynthSwap = 0;
+        if (idx === 1) {
+          initAttractor(
+            ENGINES[1].presets[state.presets[1]].id,
+            state.params[1][1]
+          );
+        } else if (idx === 2) {
+          const rfP = ENGINES[2].presets[state.presets[2]].id;
+          if (rfP === 'qam64' || rfP === 'psk') {
+            seedRFHistory(rfP, state.params[2][2]);
+          }
+        }
+        lastTeleUpdate = 0;
+        syncUI();
+      }
+
+      function selectPreset(presetIdx) {
+        const engIdx = state.engine;
+        const prevPreset = ENGINES[engIdx].presets[state.presets[engIdx]];
+        const nextPreset = ENGINES[engIdx].presets[presetIdx];
+        if (
+          engIdx === 3 &&
+          prevPreset.id === 'mic' &&
+          nextPreset.id !== 'mic'
+        ) {
+          stopMicrophone(false);
+        }
+        state.presets[engIdx] = presetIdx;
+        saveState();
+        renderer.clearPhosphor();
+        audio.lastSynthSwap = 0;
+        if (engIdx === 1) {
+          initAttractor(nextPreset.id, state.params[1][1]);
+        }
+        if (engIdx === 2) {
+          if (nextPreset.id === 'qam64' || nextPreset.id === 'psk') {
+            seedRFHistory(nextPreset.id, state.params[2][2]);
+          } else {
+            rfState.history = [];
+          }
+        }
+        if (engIdx === 3 && nextPreset.id === 'mic') {
+          startMicrophone();
+        }
+        lastTeleUpdate = 0;
+        syncUI();
+      }
+
+      function selectPhosphor(id) {
+        if (!PHOSPHORS[id]) return;
+        state.phosphor = id;
+        document.body.dataset.phosphor = id;
+        renderer.clearPhosphor();
+        saveState();
+        lastTeleUpdate = 0;
+        syncUI();
+      }
+
+      function toggleHold() {
+        paused = !paused;
+        lastTeleUpdate = 0;
+        syncButtons();
+      }
+
+      function syncButtons() {
+        btnAudio.textContent = audio.on ? 'AUDIO ON' : 'AUDIO OFF';
+        btnAudio.classList.toggle('audio-live', audio.on);
+        btnHold.textContent = paused ? 'HOLD' : 'RUN';
+        btnHold.classList.toggle('warn-live', paused);
+        btnKnobs.classList.toggle('active', state.knobsOpen);
+        knobDeckEl.classList.toggle('collapsed', !state.knobsOpen);
+      }
+
+      function syncContextTools() {
+        clearEl(contextToolsEl);
+        const eng = ENGINES[state.engine];
+        const preset = eng.presets[state.presets[state.engine]];
+
+        if (state.engine === 0) {
+          const pill = document.createElement('span');
+          pill.className = 'status-pill' + (audio.on ? ' ok' : '');
+          pill.textContent = audio.on
+            ? 'LIVE STEREO L=X R=Y ANALYSER LINK'
+            : 'DETERMINISTIC XY BEAM (CLICK AUDIO FOR SYNTH)';
+          contextToolsEl.appendChild(pill);
+        } else if (state.engine === 1) {
+          const spec = ATTRACTORS[preset.id] || ATTRACTORS.lorenz;
+          const chaosPill = document.createElement('span');
+          chaosPill.className = 'status-pill ok';
+          chaosPill.textContent =
+            spec.paramStr(state.params[1][1]) +
+            ' · λ₁=' +
+            spec.lyap.toFixed(3) +
+            ' · D_KY=' +
+            spec.dky.toFixed(2);
+          contextToolsEl.appendChild(chaosPill);
+
+          const resetBtn = document.createElement('button');
+          resetBtn.type = 'button';
+          resetBtn.className = 'ctrl';
+          resetBtn.textContent = 'RESEED RK4';
+          resetBtn.addEventListener('click', () => {
+            renderer.clearPhosphor();
+            initAttractor(preset.id, state.params[1][1]);
+          });
+          contextToolsEl.appendChild(resetBtn);
+        } else if (state.engine === 2) {
+          if (preset.id === 'qam64' || preset.id === 'psk') {
+            const pllPill = document.createElement('span');
+            pllPill.className = 'status-pill ok';
+            pllPill.textContent =
+              preset.id === 'qam64'
+                ? 'COSTAS PLL LOCK · GRAY 8×8'
+                : 'COSTAS PLL LOCK · 8-PSK/FSK';
+            contextToolsEl.appendChild(pllPill);
+          }
+          const srcPill = document.createElement('span');
+          srcPill.className = 'status-pill' + (rfCorpus.fromHost ? ' ok' : '');
+          srcPill.textContent = rfCorpus.fromHost
+            ? 'HOST WRITEUP (' + rfCorpus.bytes.length + ' B)'
+            : 'INFOSEC CORPUS';
+          contextToolsEl.appendChild(srcPill);
+        } else if (state.engine === 3) {
+          const slopeBtn = document.createElement('button');
+          slopeBtn.type = 'button';
+          slopeBtn.className = 'ctrl active';
+          slopeBtn.textContent =
+            state.trigSlope > 0 ? 'TRIG ↗ RISE' : 'TRIG ↘ FALL';
+          slopeBtn.addEventListener('click', () => {
+            state.trigSlope = -state.trigSlope;
+            saveState();
+            syncContextTools();
+          });
+          contextToolsEl.appendChild(slopeBtn);
+
+          const ch2Btn = document.createElement('button');
+          ch2Btn.type = 'button';
+          ch2Btn.className = 'ctrl' + (state.ch2On ? ' active' : '');
+          ch2Btn.textContent = state.ch2On ? 'CH2 ON' : 'CH2 OFF';
+          ch2Btn.addEventListener('click', () => {
+            state.ch2On = !state.ch2On;
+            saveState();
+            syncContextTools();
+          });
+          contextToolsEl.appendChild(ch2Btn);
+
+          if (preset.id === 'mic') {
+            const micBtn = document.createElement('button');
+            micBtn.type = 'button';
+            micBtn.className =
+              'ctrl' +
+              (audio.micStatus === 'LIVE'
+                ? ' audio-live'
+                : audio.micStatus === 'DENIED' ||
+                    audio.micStatus === 'UNAVAILABLE'
+                  ? ' warn-live'
+                  : '');
+            micBtn.textContent =
+              audio.micStatus === 'LIVE'
+                ? 'MIC LIVE · STOP'
+                : audio.micMsg || 'ENABLE MIC';
+            micBtn.addEventListener('click', () => {
+              if (audio.micStatus === 'LIVE') stopMicrophone(true);
+              else startMicrophone();
+            });
+            contextToolsEl.appendChild(micBtn);
+          }
+        }
+      }
+
+      function formatParamLabels() {
+        const eng = state.engine;
+        const [a, b, c] = state.params[eng];
+        lblParamA.textContent = ENGINES[eng].knobs[0];
+        lblParamB.textContent = ENGINES[eng].knobs[1];
+        lblParamC.textContent = ENGINES[eng].knobs[2];
+
+        valIntensity.textContent = state.intensity.toFixed(2);
+        valPersist.textContent = Math.round(state.persist * 100) + '%';
+        valFocus.textContent = Math.round(state.focus * 100) + '%';
+        valGrat.textContent = Math.round(state.graticule * 100) + '%';
+
+        if (eng === 0) {
+          const hz = 55.0 * Math.pow(2.0, a * 3.0);
+          valParamA.textContent = hz.toFixed(0) + ' Hz';
+          valParamB.textContent = Math.round(b * 100) + '%';
+          valParamC.textContent = Math.round(c * 100) + '%';
+        } else if (eng === 1) {
+          valParamA.textContent = (0.4 + a * 2.4).toFixed(2) + '×';
+          valParamB.textContent = b.toFixed(2);
+          valParamC.textContent = (0.2 + c * 1.8).toFixed(2) + '×';
+        } else if (eng === 2) {
+          valParamA.textContent = Math.round(35 + a * 185) + ' sps';
+          valParamB.textContent = Math.round(b * 100) + '%';
+          valParamC.textContent = (0.75 + c * 0.45).toFixed(2) + '×';
+        } else {
+          const ms = 0.25 * Math.pow(80.0, a);
+          valParamA.textContent =
+            ms < 1 ? (ms * 1000).toFixed(0) + ' µs' : ms.toFixed(1) + ' ms';
+          const vDiv = 0.2 * Math.pow(25.0, 1.0 - b);
+          valParamB.textContent = vDiv.toFixed(2) + ' V';
+          const trigV = (c - 0.5) * 1.4 * 4.0 * vDiv;
+          valParamC.textContent =
+            (trigV >= 0 ? '+' : '') + trigV.toFixed(1) + 'V';
+        }
+      }
+
+      function syncUI() {
+        document.body.dataset.phosphor = state.phosphor;
+
+        engineTabBtns.forEach((b, i) => {
+          b.classList.toggle('active', i === state.engine);
+          b.setAttribute(
+            'aria-selected',
+            i === state.engine ? 'true' : 'false'
+          );
+        });
+        Object.keys(phosphorBtns).forEach((k) => {
+          phosphorBtns[k].classList.toggle('active', k === state.phosphor);
+        });
+
+        // Rebuild preset chips for active engine
+        clearEl(presetChipsEl);
+        const eng = ENGINES[state.engine];
+        eng.presets.forEach((p, idx) => {
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className =
+            'ctrl' + (idx === state.presets[state.engine] ? ' active' : '');
+          chip.textContent = p.name;
+          chip.addEventListener('click', () => selectPreset(idx));
+          presetChipsEl.appendChild(chip);
+        });
+
+        kIntensity.value = state.intensity;
+        kPersist.value = state.persist;
+        kFocus.value = state.focus;
+        kGrat.value = state.graticule;
+        kParamA.value = state.params[state.engine][0];
+        kParamB.value = state.params[state.engine][1];
+        kParamC.value = state.params[state.engine][2];
+
+        const activePreset = eng.presets[state.presets[state.engine]];
+        badgeSub.textContent =
+          activePreset.name + ' · ' + PHOSPHORS[state.phosphor].desc;
+        tEngine.textContent =
+          eng.short + ' · ' + activePreset.name.toUpperCase();
+
+        formatParamLabels();
+        syncButtons();
+        syncContextTools();
+      }
+
+      // Wire controls
+      kIntensity.addEventListener('input', (e) => {
+        state.intensity = Number(e.target.value);
+        formatParamLabels();
+        saveState();
+      });
+      kPersist.addEventListener('input', (e) => {
+        state.persist = Number(e.target.value);
+        formatParamLabels();
+        saveState();
+      });
+      kFocus.addEventListener('input', (e) => {
+        state.focus = Number(e.target.value);
+        formatParamLabels();
+        saveState();
+      });
+      kGrat.addEventListener('input', (e) => {
+        state.graticule = Number(e.target.value);
+        formatParamLabels();
+        saveState();
+      });
+      kParamA.addEventListener('input', (e) => {
+        state.params[state.engine][0] = Number(e.target.value);
+        formatParamLabels();
+        saveState();
+      });
+      kParamB.addEventListener('input', (e) => {
+        state.params[state.engine][1] = Number(e.target.value);
+        formatParamLabels();
+        if (state.engine === 1) syncContextTools();
+        saveState();
+      });
+      kParamC.addEventListener('input', (e) => {
+        state.params[state.engine][2] = Number(e.target.value);
+        formatParamLabels();
+        saveState();
+      });
+
+      btnAudio.addEventListener('click', () => setAudioEnabled(!audio.on));
+      btnHold.addEventListener('click', toggleHold);
+      btnKnobs.addEventListener('click', () => {
+        state.knobsOpen = !state.knobsOpen;
+        saveState();
+        syncButtons();
+      });
+      btnBare.addEventListener('click', () => setMode('bare'));
+      btnSnap.addEventListener('click', () => {
+        // Re-composite the exact current phosphor buffer right before capture
+        renderer.render(0.016, simTime, true);
+        try {
+          const a = document.createElement('a');
+          const eng = ENGINES[state.engine];
+          const p = eng.presets[state.presets[state.engine]].id;
+          a.download =
+            'oscilloscope-' + eng.id + '-' + p + '-' + state.phosphor + '.png';
+          a.href = canvas.toDataURL('image/png');
+          a.click();
+        } catch (e) {}
+      });
+
+      // =========================================================================
+      // Main Animation Loop (visibility-paused, clamped dt, live telemetry)
+      // =========================================================================
+      let simTime = 0;
+      let lastFrameMs = performance.now();
+      let lastTeleUpdate = 0;
+      let rafId = 0;
+
+      function updateTelemetryText(nowMs) {
+        if (nowMs - lastTeleUpdate < 140) return;
+        lastTeleUpdate = nowMs;
+
+        const eng = state.engine;
+        const preset = ENGINES[eng].presets[state.presets[eng]];
+        const hz = telemetry.freqHz;
+
+        if (eng === 0) {
+          tFreqLbl.textContent = 'FREQ';
+          tFreq.textContent =
+            hz >= 1000
+              ? (hz / 1000).toFixed(2) + ' kHz'
+              : hz.toFixed(1) + ' Hz';
+          tSci1Wrap.style.display = '';
+          tSci1Lbl.textContent = telemetry.xyRatio ? 'RATIO / Δφ' : 'Δφ';
+          tSci1Val.textContent =
+            (telemetry.xyRatio ? telemetry.xyRatio + ' · ' : '') +
+            telemetry.phaseDeg.toFixed(1) +
+            '°';
+          tSci2Wrap.style.display = 'none';
+        } else if (eng === 1) {
+          tFreqLbl.textContent = 'RK4';
+          tFreq.textContent =
+            hz >= 1000
+              ? (hz / 1000).toFixed(2) + ' kHz'
+              : hz.toFixed(1) + ' Hz';
+          tSci1Wrap.style.display = '';
+          tSci1Lbl.textContent = 'λ₁';
+          tSci1Val.textContent = telemetry.lyap.toFixed(3);
+          tSci2Wrap.style.display = '';
+          tSci2Lbl.textContent = 'D_KY';
+          tSci2Val.textContent = telemetry.dky.toFixed(2);
+        } else if (eng === 2) {
+          if (preset.id === 'qam64' || preset.id === 'psk') {
+            tFreqLbl.textContent = 'SYM';
+            tFreq.textContent = telemetry.symRate + ' sps';
+            tSci1Wrap.style.display = '';
+            tSci1Lbl.textContent = 'EVM';
+            tSci1Val.textContent = telemetry.evmPct.toFixed(2) + '%';
+            tSci2Wrap.style.display = '';
+            tSci2Lbl.textContent = 'SNR';
+            tSci2Val.textContent = telemetry.snrDb.toFixed(1) + ' dB';
+          } else {
+            tFreqLbl.textContent = 'SCAN';
+            tFreq.textContent = hz.toFixed(1) + ' Hz';
+            tSci1Wrap.style.display = '';
+            tSci1Lbl.textContent = 'GLYPHS';
+            tSci1Val.textContent = String(telemetry.vtextChars);
+            tSci2Wrap.style.display = 'none';
+          }
+        } else {
+          tFreqLbl.textContent = 'FREQ';
+          tFreq.textContent =
+            hz >= 1000
+              ? (hz / 1000).toFixed(2) + ' kHz'
+              : hz.toFixed(1) + ' Hz';
+          tSci1Wrap.style.display = '';
+          tSci1Lbl.textContent = 'THD';
+          tSci1Val.textContent = telemetry.thdPct.toFixed(2) + '%';
+          tSci2Wrap.style.display = '';
+          tSci2Lbl.textContent = 'TRIG';
+          tSci2Val.textContent =
+            (telemetry.trigVolts >= 0 ? '+' : '') +
+            telemetry.trigVolts.toFixed(2) +
+            ' V';
+        }
+
+        tVpp.textContent = telemetry.vpp.toFixed(2) + ' V';
+        tVrms.textContent = telemetry.vrms.toFixed(2) + ' V';
+        tBeam.textContent = (telemetry.ptsPerSec / 1000).toFixed(1) + ' kpts/s';
+
+        let flags = state.phosphor + ' · ' + renderer.kind;
+        if (paused) flags += ' · HOLD';
+        else if (eng === 2 && (preset.id === 'qam64' || preset.id === 'psk')) {
+          flags += ' · PLL LOCK';
+        } else if (eng === 3) {
+          flags += telemetry.trigLocked ? " · TRIG'D" : ' · AUTO';
+        }
+        if (audio.on) flags += ' · AUDIO';
+        tStatus.textContent = flags;
+      }
+
+      function tick(nowMs) {
+        rafId = 0;
+        if (document.hidden) return;
+        rafId = requestAnimationFrame(tick);
+
+        const rawDt = (nowMs - lastFrameMs) / 1000.0;
+        lastFrameMs = nowMs;
+        const dt = clamp(rawDt > 0 ? rawDt : 0.016, 0.001, 0.05);
+
+        // Smooth pointer and rack-clearance damping
+        const damp = 1.0 - Math.exp(-dt * 7.5);
+        pointer.x += (pointer.tx - pointer.x) * damp;
+        pointer.y += (pointer.ty - pointer.y) * damp;
+        const rackTarget = targetRackOffsetY();
+        rackOffsetY += (rackTarget - rackOffsetY) * (1.0 - Math.exp(-dt * 9.0));
+
+        if (!paused) {
+          simTime += dt;
+          resetSegments();
+          if (state.engine === 0) stepEngineXY(simTime, dt, nowMs);
+          else if (state.engine === 1) stepEngineAttractor(simTime, dt, nowMs);
+          else if (state.engine === 2) stepEngineRF(simTime, dt, nowMs);
+          else stepEngineTimebase(simTime, dt);
+          renderer.render(dt, simTime, false);
+        } else {
+          // While held, refresh optics/graticule/bloom without decaying or re-depositing beam
+          renderer.render(dt, simTime, true);
+        }
+
+        updateTelemetryText(nowMs);
+      }
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          if (rafId) {
+            cancelAnimationFrame(rafId);
+            rafId = 0;
+          }
+          if (audio.on && audio.ctx && audio.ctx.state === 'running') {
+            audio.ctx.suspend().catch(() => {});
+          }
+        } else {
+          lastFrameMs = performance.now();
+          if (audio.on && audio.ctx && audio.ctx.state === 'suspended') {
+            audio.ctx.resume().catch(() => {});
+          }
+          if (!rafId) rafId = requestAnimationFrame(tick);
+        }
+      });
+
+      // =========================================================================
+      // Initialization
+      // =========================================================================
+      if (state.engine === 1) {
+        initAttractor(
+          ENGINES[1].presets[state.presets[1]].id,
+          state.params[1][1]
+        );
+      } else if (state.engine === 2) {
+        const rfP = ENGINES[2].presets[state.presets[2]].id;
+        if (rfP === 'qam64' || rfP === 'psk') {
+          seedRFHistory(rfP, state.params[2][2]);
+        }
+      }
+      syncUI();
+      setMode(EMBEDDED ? 'hidden' : 'shown');
+      rackOffsetY = targetRackOffsetY();
+      rafId = requestAnimationFrame(tick);
+    </script>
+  </body>
+</html>

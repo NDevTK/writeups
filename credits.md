@@ -18,7 +18,9 @@ title: Credits
 
 - `Surveillance.html` MapLibre OpenFreeMap © OpenMapTiles and © OpenStreetMap contributors
 - `Grove.html` pixi.js (MIT)
-- `Horizon.html` Three.js Authors (MIT) and Don Cross <https://github.com/cosinekitty/astronomy> (MIT) and others.  
+- `Horizon.html` Three.js Authors (MIT) and Don Cross <https://github.com/cosinekitty/astronomy> (MIT) and others.
+- `Singularity.html` Yale Bright Star Catalog (via `themes/horizon/stars.json`)
+- `Terra.html` Natural Earth 110m Land (Public Domain), PB2002 Tectonic Plate Boundaries (Peter Bird, 2003), USGS Earthquake Hazards Program, NOAA SWPC (OVATION Aurora & Planetary K-index), and Where The ISS At API  
   Some themes were created by AI models such as Opus 4.8 and Fable 5. If you made a similar project it's likely your code influenced it.
 
 # Fonts

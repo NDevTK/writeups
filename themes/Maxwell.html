@@ -1,0 +1,5016 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>
+      MAXWELL — Full-Wave WebGL2 Yee-Grid 2D FDTD Electrodynamics Lab
+    </title>
+    <style>
+      :root {
+        --bg: #03060f;
+        --glass-bg: rgba(7, 11, 24, 0.76);
+        --glass-bg-strong: rgba(8, 13, 28, 0.88);
+        --glass-stroke: rgba(142, 206, 255, 0.15);
+        --glass-stroke-strong: rgba(96, 224, 255, 0.4);
+        --text-main: rgba(242, 248, 255, 0.95);
+        --text-dim: rgba(178, 202, 234, 0.68);
+        --text-faint: rgba(148, 174, 212, 0.44);
+        --cyan: #38e8ff;
+        --teal: #2dd4bf;
+        --amber: #fbbf24;
+        --coral: #fb7185;
+        --emerald: #34d399;
+        --indigo: #818cf8;
+        --mono:
+          ui-monospace, 'SFMono-Regular', 'Cascadia Mono', Menlo, Consolas,
+          monospace;
+        --sans:
+          ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+          Helvetica, Arial, sans-serif;
+        --shadow-ui:
+          0 16px 46px rgba(0, 0, 0, 0.64),
+          0 1px 0 rgba(255, 255, 255, 0.06) inset;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: var(--bg);
+        color: var(--text-main);
+        font-family: var(--sans);
+        -webkit-font-smoothing: antialiased;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+
+      canvas.stage {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        touch-action: none;
+      }
+
+      #glCanvas {
+        z-index: 1;
+        transition: opacity 0.42s ease;
+      }
+
+      body.embedded.state-hidden #glCanvas {
+        opacity: 0.62;
+      }
+
+      #ovCanvas {
+        z-index: 2;
+        pointer-events: none;
+      }
+
+      /* ---- Standalone top-left ✦ toggle (hidden when EMBEDDED) ---- */
+      #standaloneToggle {
+        position: fixed;
+        left: 20px;
+        top: 20px;
+        width: 42px;
+        height: 42px;
+        border: 1px solid var(--glass-stroke);
+        border-radius: 13px;
+        cursor: pointer;
+        z-index: 60;
+        color: #fff;
+        background: rgba(10, 16, 30, 0.64);
+        backdrop-filter: blur(18px) saturate(1.35);
+        -webkit-backdrop-filter: blur(18px) saturate(1.35);
+        font-size: 18px;
+        line-height: 1;
+        display: grid;
+        place-items: center;
+        opacity: 0.74;
+        box-shadow: var(--shadow-ui);
+        transition:
+          opacity 0.2s ease,
+          background 0.2s ease,
+          border-color 0.2s ease,
+          transform 0.18s ease;
+      }
+      #standaloneToggle:hover,
+      #standaloneToggle:focus-visible {
+        opacity: 1;
+        background: rgba(18, 28, 52, 0.88);
+        border-color: var(--glass-stroke-strong);
+        transform: translateY(-1px);
+        outline: none;
+      }
+
+      /* ---- UI visibility transitions ---- */
+      .ui-layer {
+        transition:
+          opacity 0.3s ease,
+          transform 0.3s ease;
+      }
+      .ui-layer.ui-hidden {
+        opacity: 0;
+        transform: translateY(10px);
+        pointer-events: none !important;
+      }
+
+      /* ---- Top-left Title Badge (strictly clear of 0..72px corner) ---- */
+      #titleBadge {
+        position: fixed;
+        left: 74px;
+        top: 20px;
+        z-index: 32;
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        padding: 7px 14px;
+        min-height: 42px;
+        border-radius: 13px;
+        background: var(--glass-bg);
+        border: 1px solid var(--glass-stroke);
+        backdrop-filter: blur(22px) saturate(1.35);
+        -webkit-backdrop-filter: blur(22px) saturate(1.35);
+        box-shadow: var(--shadow-ui);
+        pointer-events: none;
+      }
+      #titleBadge.ui-hidden {
+        transform: translateY(-10px);
+      }
+      .badge-glyph {
+        font-family: var(--mono);
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        color: var(--cyan);
+        padding: 3px 7px;
+        border-radius: 7px;
+        background: rgba(56, 232, 255, 0.12);
+        border: 1px solid rgba(56, 232, 255, 0.28);
+      }
+      .badge-meta {
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+      }
+      .badge-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .badge-name {
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: 0.11em;
+        line-height: 1.15;
+      }
+      .badge-pill {
+        font-family: var(--mono);
+        font-size: 10px;
+        font-weight: 600;
+        color: var(--amber);
+        background: rgba(251, 191, 36, 0.11);
+        border: 1px solid rgba(251, 191, 36, 0.28);
+        padding: 1px 7px;
+        border-radius: 99px;
+        white-space: nowrap;
+      }
+      .badge-sub {
+        font-family: var(--mono);
+        font-size: 9.5px;
+        color: var(--text-dim);
+        letter-spacing: 0.12em;
+        line-height: 1.2;
+        white-space: nowrap;
+      }
+
+      /* ---- Top-right Telemetry Card (width: 260px) ---- */
+      #telemetryHud {
+        position: fixed;
+        right: 20px;
+        top: 20px;
+        width: 260px;
+        z-index: 36;
+        padding: 10px 12px 11px;
+        border-radius: 15px;
+        background: var(--glass-bg);
+        border: 1px solid var(--glass-stroke);
+        backdrop-filter: blur(22px) saturate(1.35);
+        -webkit-backdrop-filter: blur(22px) saturate(1.35);
+        box-shadow: var(--shadow-ui);
+        font-variant-numeric: tabular-nums;
+      }
+      #telemetryHud.ui-hidden {
+        transform: translateX(12px);
+      }
+      .hud-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        padding-bottom: 7px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      }
+      .hud-title-wrap {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .hud-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--cyan);
+        box-shadow: 0 0 8px var(--cyan);
+        flex-shrink: 0;
+      }
+      .hud-title {
+        font-family: var(--mono);
+        font-size: 9.5px;
+        font-weight: 700;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--text-dim);
+      }
+      .hud-head-right {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .hud-status-pill {
+        font-family: var(--mono);
+        font-size: 9px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        padding: 2px 6px;
+        border-radius: 99px;
+        color: var(--emerald);
+        background: rgba(52, 211, 153, 0.12);
+        border: 1px solid rgba(52, 211, 153, 0.3);
+        white-space: nowrap;
+      }
+      .hud-status-pill.warn {
+        color: var(--amber);
+        background: rgba(251, 191, 36, 0.13);
+        border-color: rgba(251, 191, 36, 0.34);
+      }
+      .hud-status-pill.alert {
+        color: var(--coral);
+        background: rgba(251, 113, 133, 0.14);
+        border-color: rgba(251, 113, 133, 0.36);
+      }
+      .hud-collapse-btn {
+        width: 20px;
+        height: 20px;
+        border-radius: 6px;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        background: rgba(255, 255, 255, 0.04);
+        color: var(--text-dim);
+        font-family: var(--mono);
+        font-size: 12px;
+        line-height: 1;
+        cursor: pointer;
+        display: grid;
+        place-items: center;
+        padding: 0;
+        transition:
+          background 0.15s ease,
+          color 0.15s ease;
+      }
+      .hud-collapse-btn:hover {
+        background: rgba(255, 255, 255, 0.11);
+        color: var(--text-main);
+      }
+      #telemetryHud.collapsed .hud-body {
+        display: none;
+      }
+      #telemetryHud.collapsed .hud-header {
+        padding-bottom: 0;
+        border-bottom: 0;
+      }
+
+      .hud-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px 8px;
+        margin-top: 8px;
+      }
+      .hud-metric {
+        background: rgba(255, 255, 255, 0.025);
+        border: 1px solid rgba(255, 255, 255, 0.055);
+        border-radius: 8px;
+        padding: 4px 7px;
+      }
+      .hud-k {
+        font-family: var(--mono);
+        font-size: 8.5px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--text-faint);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .hud-v {
+        font-family: var(--mono);
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--text-main);
+        margin-top: 1px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .hud-v.accent-cyan {
+        color: var(--cyan);
+      }
+      .hud-v.accent-amber {
+        color: var(--amber);
+      }
+
+      .hud-plot-wrap {
+        margin-top: 8px;
+        border-radius: 10px;
+        background: rgba(2, 5, 14, 0.72);
+        border: 1px solid rgba(142, 206, 255, 0.11);
+        padding: 6px 7px 5px;
+      }
+      .hud-plot-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 4px;
+      }
+      .hud-plot-title {
+        font-family: var(--mono);
+        font-size: 9px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--text-dim);
+      }
+      .hud-plot-sub {
+        font-family: var(--mono);
+        font-size: 9px;
+        color: var(--cyan);
+      }
+      #plotCanvas {
+        width: 100%;
+        height: 122px;
+        display: block;
+      }
+
+      /* ---- Contextual Sleek Sub-Bar above Bottom Dock ---- */
+      #subBar {
+        position: fixed;
+        left: 50%;
+        bottom: 66px;
+        transform: translateX(-50%);
+        z-index: 34;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 5px 12px;
+        height: 36px;
+        max-width: calc(100vw - 32px);
+        border-radius: 12px;
+        background: var(--glass-bg);
+        border: 1px solid var(--glass-stroke);
+        backdrop-filter: blur(22px) saturate(1.35);
+        -webkit-backdrop-filter: blur(22px) saturate(1.35);
+        box-shadow: var(--shadow-ui);
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      #subBar::-webkit-scrollbar {
+        display: none;
+      }
+      #subBar.ui-hidden {
+        transform: translateX(-50%) translateY(10px);
+      }
+      .sub-group {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+      .sub-group.hidden {
+        display: none;
+      }
+      .sub-label {
+        font-family: var(--mono);
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        color: var(--text-dim);
+        white-space: nowrap;
+      }
+      .sub-val {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        font-weight: 600;
+        color: var(--cyan);
+        min-width: 44px;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .sub-sep {
+        width: 1px;
+        height: 18px;
+        background: rgba(255, 255, 255, 0.11);
+        flex-shrink: 0;
+      }
+      input[type='range'].em-slider {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 104px;
+        height: 4px;
+        border-radius: 99px;
+        background: rgba(148, 196, 255, 0.22);
+        outline: none;
+        cursor: pointer;
+      }
+      input[type='range'].em-slider::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 13px;
+        height: 13px;
+        border-radius: 50%;
+        background: var(--cyan);
+        border: 2px solid #04101d;
+        box-shadow: 0 0 8px rgba(56, 232, 255, 0.7);
+        cursor: pointer;
+      }
+      input[type='range'].em-slider::-moz-range-thumb {
+        width: 13px;
+        height: 13px;
+        border-radius: 50%;
+        background: var(--cyan);
+        border: 2px solid #04101d;
+        box-shadow: 0 0 8px rgba(56, 232, 255, 0.7);
+        cursor: pointer;
+      }
+
+      /* ---- Bottom Dock (centered, single-row flex-wrap: nowrap) ---- */
+      #bottomDock {
+        position: fixed;
+        left: 50%;
+        bottom: 18px;
+        transform: translateX(-50%);
+        z-index: 35;
+        display: flex;
+        align-items: center;
+        flex-wrap: nowrap;
+        gap: 6px;
+        padding: 6px 9px;
+        max-width: calc(100vw - 24px);
+        border-radius: 15px;
+        background: var(--glass-bg-strong);
+        border: 1px solid var(--glass-stroke);
+        backdrop-filter: blur(24px) saturate(1.4);
+        -webkit-backdrop-filter: blur(24px) saturate(1.4);
+        box-shadow: var(--shadow-ui);
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      #bottomDock::-webkit-scrollbar {
+        display: none;
+      }
+      #bottomDock.ui-hidden {
+        transform: translateX(-50%) translateY(14px);
+      }
+
+      .dock-group {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        flex-shrink: 0;
+      }
+      .dock-sep {
+        width: 1px;
+        height: 22px;
+        background: rgba(255, 255, 255, 0.11);
+        margin: 0 2px;
+        flex-shrink: 0;
+      }
+
+      button.pill {
+        appearance: none;
+        border: 1px solid transparent;
+        background: transparent;
+        color: var(--text-dim);
+        font-family: var(--sans);
+        font-size: 11px;
+        font-weight: 560;
+        letter-spacing: 0.01em;
+        padding: 5px 8px;
+        height: 28px;
+        border-radius: 9px;
+        cursor: pointer;
+        white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        flex-shrink: 0;
+        transition:
+          background 0.16s ease,
+          color 0.16s ease,
+          border-color 0.16s ease,
+          box-shadow 0.16s ease;
+      }
+      button.pill:hover {
+        color: var(--text-main);
+        background: rgba(255, 255, 255, 0.07);
+      }
+      button.pill:focus-visible {
+        outline: 1.5px solid var(--cyan);
+        outline-offset: 1px;
+      }
+      button.pill.active {
+        color: #fff;
+        background: rgba(56, 232, 255, 0.16);
+        border-color: rgba(56, 232, 255, 0.42);
+        box-shadow: 0 0 14px rgba(56, 232, 255, 0.16);
+      }
+      button.pill.viz-pill {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        padding: 5px 7px;
+      }
+      button.pill.viz-pill.active {
+        color: #fff;
+        background: rgba(251, 191, 36, 0.17);
+        border-color: rgba(251, 191, 36, 0.45);
+        box-shadow: 0 0 12px rgba(251, 191, 36, 0.14);
+      }
+      button.pill.sub-btn {
+        height: 24px;
+        padding: 2px 8px;
+        font-size: 10.5px;
+        font-family: var(--mono);
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        background: rgba(255, 255, 255, 0.03);
+      }
+      button.pill.sub-btn.active {
+        color: #fff;
+        background: rgba(56, 232, 255, 0.2);
+        border-color: rgba(56, 232, 255, 0.48);
+      }
+      button.pill.action-pill {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        padding: 5px 7px;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        background: rgba(255, 255, 255, 0.03);
+      }
+      button.pill.action-pill.on {
+        color: var(--emerald);
+        background: rgba(52, 211, 153, 0.15);
+        border-color: rgba(52, 211, 153, 0.4);
+      }
+      button.pill.action-pill.paused {
+        color: var(--amber);
+        background: rgba(251, 191, 36, 0.16);
+        border-color: rgba(251, 191, 36, 0.42);
+      }
+
+      /* Subtle transient toast */
+      #toast {
+        position: fixed;
+        left: 50%;
+        top: 22px;
+        transform: translateX(-50%) translateY(-8px);
+        z-index: 48;
+        padding: 6px 13px;
+        border-radius: 10px;
+        background: rgba(8, 14, 30, 0.88);
+        border: 1px solid rgba(56, 232, 255, 0.34);
+        color: var(--text-main);
+        font-family: var(--mono);
+        font-size: 11px;
+        letter-spacing: 0.03em;
+        opacity: 0;
+        pointer-events: none;
+        transition:
+          opacity 0.24s ease,
+          transform 0.24s ease;
+        box-shadow: var(--shadow-ui);
+        white-space: nowrap;
+      }
+      #toast.show {
+        opacity: 1;
+        transform: translateX(-50%) translateY(0);
+      }
+
+      @media (max-width: 960px) {
+        #telemetryHud {
+          width: 228px;
+          right: 12px;
+          top: 12px;
+        }
+        #titleBadge {
+          left: 68px;
+          top: 12px;
+          padding: 6px 10px;
+        }
+        .badge-sub {
+          display: none;
+        }
+        #standaloneToggle {
+          left: 12px;
+          top: 12px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas
+      id="glCanvas"
+      class="stage"
+      aria-label="2D FDTD Electromagnetic Field Simulation"></canvas>
+    <canvas id="ovCanvas" class="stage" aria-hidden="true"></canvas>
+
+    <button
+      id="standaloneToggle"
+      type="button"
+      title="Toggle controls (H)"
+      aria-label="Toggle controls">
+      ✦
+    </button>
+
+    <header id="titleBadge" class="ui-layer" aria-label="Theme title">
+      <div class="badge-glyph">∇×E</div>
+      <div class="badge-meta">
+        <div class="badge-row">
+          <span class="badge-name">MAXWELL</span>
+          <span id="badgePill" class="badge-pill">Phased Array · E_z</span>
+        </div>
+        <div class="badge-sub">YEE-GRID 2D FDTD LAB</div>
+      </div>
+    </header>
+
+    <aside id="telemetryHud" class="ui-layer" aria-label="FDTD Telemetry">
+      <div class="hud-header">
+        <div class="hud-title-wrap">
+          <span class="hud-dot" id="hudDot"></span>
+          <span class="hud-title">FDTD Telemetry</span>
+        </div>
+        <div class="hud-head-right">
+          <span id="hudStatusPill" class="hud-status-pill">CFL STABLE</span>
+          <button
+            id="btnHudCollapse"
+            class="hud-collapse-btn"
+            type="button"
+            title="Collapse telemetry"
+            aria-label="Collapse telemetry">
+            –
+          </button>
+        </div>
+      </div>
+      <div class="hud-body">
+        <div class="hud-grid">
+          <div class="hud-metric">
+            <div class="hud-k" id="m0k">Wavelength λ</div>
+            <div class="hud-v accent-cyan" id="m0v">16.0 Δx</div>
+          </div>
+          <div class="hud-metric">
+            <div class="hud-k" id="m1k">Courant Sc</div>
+            <div class="hud-v" id="m1v">0.500</div>
+          </div>
+          <div class="hud-metric">
+            <div class="hud-k" id="m2k">Steer θ₀</div>
+            <div class="hud-v accent-amber" id="m2v">+14.0°</div>
+          </div>
+          <div class="hud-metric">
+            <div class="hud-k" id="m3k">HPBW / d/λ</div>
+            <div class="hud-v" id="m3v">8.7° · 0.50</div>
+          </div>
+          <div class="hud-metric">
+            <div class="hud-k" id="m4k">Berenger PML</div>
+            <div class="hud-v" id="m4v">20Δ · -75dB</div>
+          </div>
+          <div class="hud-metric">
+            <div class="hud-k" id="m5k">Grid Engine</div>
+            <div class="hud-v" id="m5v">384×216 F16</div>
+          </div>
+        </div>
+        <div class="hud-plot-wrap">
+          <div class="hud-plot-head">
+            <span class="hud-plot-title" id="plotTitle"
+              >Array Factor |AF(θ)|</span
+            >
+            <span class="hud-plot-sub" id="plotSub">dB Polar</span>
+          </div>
+          <canvas id="plotCanvas" width="472" height="244"></canvas>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Contextual Sub-Bar -->
+    <div
+      id="subBar"
+      class="ui-layer"
+      role="toolbar"
+      aria-label="Preset physics controls">
+      <div class="sub-group" id="freqGroup">
+        <span class="sub-label" id="freqLabel">Freq</span>
+        <input
+          id="freqSlider"
+          class="em-slider"
+          type="range"
+          min="0"
+          max="1"
+          step="0.005"
+          value="0.45"
+          aria-label="Frequency" />
+        <span class="sub-val" id="freqVal">16.0λ</span>
+      </div>
+
+      <div class="sub-sep" id="subSep1"></div>
+
+      <!-- Phased Array Controls -->
+      <div class="sub-group" id="ctrlPhased">
+        <span class="sub-label">Steer θ₀</span>
+        <input
+          id="steerSlider"
+          class="em-slider"
+          type="range"
+          min="-50"
+          max="50"
+          step="0.5"
+          value="16"
+          aria-label="Beam steering angle" />
+        <span class="sub-val" id="steerVal">+16.0°</span>
+        <button id="btnSweep" class="pill sub-btn active" type="button">
+          Sweep
+        </button>
+        <button id="btnTarget" class="pill sub-btn active" type="button">
+          Target
+        </button>
+      </div>
+
+      <!-- Luneburg Lens Controls -->
+      <div class="sub-group hidden" id="ctrlLuneburg">
+        <span class="sub-label">Incidence θ</span>
+        <input
+          id="luneAngleSlider"
+          class="em-slider"
+          type="range"
+          min="-50"
+          max="50"
+          step="0.5"
+          value="0"
+          aria-label="Incidence angle" />
+        <span class="sub-val" id="luneAngleVal">0.0°</span>
+        <button id="btnLuneSweep" class="pill sub-btn active" type="button">
+          Auto Orbit
+        </button>
+      </div>
+
+      <!-- Photonic Crystal Controls -->
+      <div class="sub-group hidden" id="ctrlPhotonic">
+        <span class="sub-label">Band Jump</span>
+        <button class="pill sub-btn" data-pband="0.24" type="button">
+          Dielectric 0.24
+        </button>
+        <button class="pill sub-btn active" data-pband="0.36" type="button">
+          Bandgap 0.36
+        </button>
+        <button class="pill sub-btn" data-pband="0.48" type="button">
+          Air Band 0.48
+        </button>
+      </div>
+
+      <!-- WR-90 Waveguide + WGM Controls -->
+      <div class="sub-group hidden" id="ctrlWaveguide">
+        <span class="sub-label">Mode Jump</span>
+        <button class="pill sub-btn" data-wgf="0.78" type="button">
+          Cutoff 0.78fc
+        </button>
+        <button class="pill sub-btn active" data-wgf="1.86" type="button">
+          WGM Res
+        </button>
+        <button class="pill sub-btn" data-wgf="2.18" type="button">
+          TE₂₀ 2.18fc
+        </button>
+      </div>
+
+      <!-- Stealth RCS Controls -->
+      <div class="sub-group hidden" id="ctrlStealth">
+        <button class="pill sub-btn active" data-rcs="stealth" type="button">
+          Stealth Facet
+        </button>
+        <button class="pill sub-btn" data-rcs="corner" type="button">
+          Corner 90°
+        </button>
+        <button class="pill sub-btn" data-rcs="cylinder" type="button">
+          Cylinder
+        </button>
+        <span class="sub-label">Angle</span>
+        <input
+          id="rcsAngleSlider"
+          class="em-slider"
+          type="range"
+          min="-40"
+          max="40"
+          step="1"
+          value="0"
+          aria-label="Scatterer angle" />
+        <span class="sub-val" id="rcsAngleVal">0°</span>
+        <button id="btnRcsPulse" class="pill sub-btn" type="button">
+          Pulse
+        </button>
+      </div>
+
+      <!-- EM Sandbox Controls -->
+      <div class="sub-group hidden" id="ctrlSandbox">
+        <button class="pill sub-btn active" data-tool="dipole" type="button">
+          Dipole
+        </button>
+        <button class="pill sub-btn" data-tool="pec" type="button">
+          PEC Metal
+        </button>
+        <button class="pill sub-btn" data-tool="glass" type="button">
+          Glass n=1.6
+        </button>
+        <button class="pill sub-btn" data-tool="silicon" type="button">
+          Silicon n=3.4
+        </button>
+        <button class="pill sub-btn" data-tool="erase" type="button">
+          Eraser
+        </button>
+        <div class="sub-sep"></div>
+        <button id="btnStampSlit" class="pill sub-btn" type="button">
+          2-Slit
+        </button>
+        <button id="btnStampDish" class="pill sub-btn" type="button">
+          Dish
+        </button>
+        <button id="btnClearMat" class="pill sub-btn" type="button">
+          Empty
+        </button>
+      </div>
+    </div>
+
+    <!-- Main Single-Row Bottom Dock -->
+    <nav id="bottomDock" class="ui-layer" aria-label="Simulation controls">
+      <div class="dock-group" id="presetGroup">
+        <button class="pill active" data-preset="phased" type="button">
+          Phased Array
+        </button>
+        <button class="pill" data-preset="luneburg" type="button">
+          Luneburg Lens
+        </button>
+        <button class="pill" data-preset="photonic" type="button">
+          Photonic Crystal
+        </button>
+        <button class="pill" data-preset="waveguide" type="button">
+          WR-90 + WGM
+        </button>
+        <button class="pill" data-preset="stealth" type="button">
+          Stealth RCS
+        </button>
+        <button class="pill" data-preset="sandbox" type="button">
+          EM Sandbox
+        </button>
+      </div>
+
+      <div class="dock-sep"></div>
+
+      <div class="dock-group" id="vizGroup">
+        <button
+          class="pill viz-pill active"
+          data-viz="ez"
+          type="button"
+          title="Signed E-Field (1)">
+          E_z
+        </button>
+        <button
+          class="pill viz-pill"
+          data-viz="intensity"
+          type="button"
+          title="Time-Averaged Energy Density (2)">
+          |E|²
+        </button>
+        <button
+          class="pill viz-pill"
+          data-viz="poynting"
+          type="button"
+          title="Poynting Power Flux (3)">
+          Poynting
+        </button>
+        <button
+          class="pill viz-pill"
+          data-viz="phase"
+          type="button"
+          title="Schlieren Phase &amp; H-Quiver (4)">
+          Phase
+        </button>
+      </div>
+
+      <div class="dock-sep"></div>
+
+      <div class="dock-group">
+        <button
+          id="btnPause"
+          class="pill action-pill"
+          type="button"
+          title="Pause / Resume (Space)">
+          ⏸
+        </button>
+        <button
+          id="btnClear"
+          class="pill action-pill"
+          type="button"
+          title="Reset Fields (R)">
+          ↺
+        </button>
+        <button
+          id="btnAudio"
+          class="pill action-pill"
+          type="button"
+          title="RF Heterodyne Audio (Off by default)">
+          Audio: Off
+        </button>
+        <button
+          id="btnSnap"
+          class="pill action-pill"
+          type="button"
+          title="Save PNG Snapshot">
+          PNG
+        </button>
+        <button
+          id="btnHide"
+          class="pill action-pill"
+          type="button"
+          title="Hide UI (H)">
+          Hide
+        </button>
+      </div>
+    </nav>
+
+    <div id="toast" role="status" aria-live="polite"></div>
+
+    <script>
+      (function () {
+        'use strict';
+
+        // ===================================================================
+        // 1. ANTI-CROSS-ORIGIN EMBED GUARD & ENVIRONMENT FLAGS
+        // ===================================================================
+        if (location.ancestorOrigins) {
+          for (let i = 0; i < location.ancestorOrigins.length; i++) {
+            if (location.ancestorOrigins[i] !== location.origin) {
+              throw new Error('Cross-origin embed blocked');
+            }
+          }
+        }
+
+        const EMBEDDED = Boolean(window.parent && window.parent !== window);
+        const PREFERS_REDUCED = Boolean(
+          window.matchMedia &&
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        );
+
+        if (EMBEDDED) {
+          document.body.classList.add('embedded');
+        }
+
+        function loadPref(key, fallback) {
+          try {
+            const v = localStorage.getItem('maxwell_' + key);
+            return v !== null ? v : fallback;
+          } catch (_) {
+            return fallback;
+          }
+        }
+        function savePref(key, value) {
+          try {
+            localStorage.setItem('maxwell_' + key, String(value));
+          } catch (_) {
+            // Storage unavailable
+          }
+        }
+
+        const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+        const TAU = Math.PI * 2;
+        const DEG = Math.PI / 180;
+
+        // ===================================================================
+        // 2. DOM REFERENCES
+        // ===================================================================
+        const glCanvas = document.getElementById('glCanvas');
+        const ovCanvas = document.getElementById('ovCanvas');
+        const ovCtx = ovCanvas.getContext('2d');
+        const plotCanvas = document.getElementById('plotCanvas');
+        const plotCtx = plotCanvas.getContext('2d');
+
+        const standaloneToggle = document.getElementById('standaloneToggle');
+        const titleBadge = document.getElementById('titleBadge');
+        const badgePill = document.getElementById('badgePill');
+        const telemetryHud = document.getElementById('telemetryHud');
+        const hudDot = document.getElementById('hudDot');
+        const hudStatusPill = document.getElementById('hudStatusPill');
+        const btnHudCollapse = document.getElementById('btnHudCollapse');
+        const plotTitleEl = document.getElementById('plotTitle');
+        const plotSubEl = document.getElementById('plotSub');
+        const subBar = document.getElementById('subBar');
+        const bottomDock = document.getElementById('bottomDock');
+        const toastEl = document.getElementById('toast');
+
+        const uiLayers = [titleBadge, telemetryHud, subBar, bottomDock];
+
+        const metricEls = [];
+        for (let i = 0; i < 6; i++) {
+          metricEls.push({
+            k: document.getElementById('m' + i + 'k'),
+            v: document.getElementById('m' + i + 'v')
+          });
+        }
+
+        const freqLabelEl = document.getElementById('freqLabel');
+        const freqSlider = document.getElementById('freqSlider');
+        const freqValEl = document.getElementById('freqVal');
+
+        const ctrlGroups = {
+          phased: document.getElementById('ctrlPhased'),
+          luneburg: document.getElementById('ctrlLuneburg'),
+          photonic: document.getElementById('ctrlPhotonic'),
+          waveguide: document.getElementById('ctrlWaveguide'),
+          stealth: document.getElementById('ctrlStealth'),
+          sandbox: document.getElementById('ctrlSandbox')
+        };
+
+        const steerSlider = document.getElementById('steerSlider');
+        const steerValEl = document.getElementById('steerVal');
+        const btnSweep = document.getElementById('btnSweep');
+        const btnTarget = document.getElementById('btnTarget');
+
+        const luneAngleSlider = document.getElementById('luneAngleSlider');
+        const luneAngleValEl = document.getElementById('luneAngleVal');
+        const btnLuneSweep = document.getElementById('btnLuneSweep');
+
+        const rcsAngleSlider = document.getElementById('rcsAngleSlider');
+        const rcsAngleValEl = document.getElementById('rcsAngleVal');
+        const btnRcsPulse = document.getElementById('btnRcsPulse');
+
+        const btnStampSlit = document.getElementById('btnStampSlit');
+        const btnStampDish = document.getElementById('btnStampDish');
+        const btnClearMat = document.getElementById('btnClearMat');
+
+        const btnPause = document.getElementById('btnPause');
+        const btnClear = document.getElementById('btnClear');
+        const btnAudio = document.getElementById('btnAudio');
+        const btnSnap = document.getElementById('btnSnap');
+        const btnHide = document.getElementById('btnHide');
+
+        const presetBtns = Array.from(
+          document.querySelectorAll('#presetGroup [data-preset]')
+        );
+        const vizBtns = Array.from(
+          document.querySelectorAll('#vizGroup [data-viz]')
+        );
+        const pbandBtns = Array.from(
+          document.querySelectorAll('#ctrlPhotonic [data-pband]')
+        );
+        const wgfBtns = Array.from(
+          document.querySelectorAll('#ctrlWaveguide [data-wgf]')
+        );
+        const rcsBtns = Array.from(
+          document.querySelectorAll('#ctrlStealth [data-rcs]')
+        );
+        const toolBtns = Array.from(
+          document.querySelectorAll('#ctrlSandbox [data-tool]')
+        );
+
+        // ===================================================================
+        // 3. PHYSICAL CONSTANTS & APPLICATION STATE
+        // ===================================================================
+        const COURANT = 0.5; // Sc = c*dt/dx = 0.5 < 1/sqrt(2) ≈ 0.7071
+        const PML_CELLS = 20;
+        const PML_SIGMA_MAX = 1.25; // Cubic profile: ~ -75 dB discrete reflection
+
+        const PRESET_LABELS = {
+          phased: 'Phased Array',
+          luneburg: 'Luneburg Lens',
+          photonic: 'Photonic Crystal',
+          waveguide: 'WR-90 + WGM',
+          stealth: 'Stealth RCS',
+          sandbox: 'EM Sandbox'
+        };
+        const VIZ_LABELS = {
+          ez: 'E_z',
+          intensity: '|E|²',
+          poynting: 'Poynting',
+          phase: 'Phase'
+        };
+        const VIZ_ORDER = ['ez', 'intensity', 'poynting', 'phase'];
+
+        const state = {
+          wpMode: EMBEDDED ? 'hidden' : 'shown',
+          paused: false,
+          preset: 'phased',
+          viz: 'ez',
+          audioOn: false,
+          hudCollapsed: loadPref('hud_collapsed', '0') === '1',
+
+          // Simulation clocks
+          simStep: 0,
+          simPhase: 0,
+          wallTime: 0,
+
+          // Preset 1: Phased Array
+          phasedLambda: 16.0,
+          phasedSpacing: 8.0, // d/lambda = 0.50 default
+          phasedSteerDeg: 14.0,
+          phasedSweep: !PREFERS_REDUCED,
+          phasedSweepPhase: 0.45,
+          phasedTargetOn: true,
+          phasedTargetX: 0.72,
+          phasedTargetY: 0.57,
+
+          // Preset 2: Luneburg Lens
+          luneLambda: 12.5,
+          luneAngleDeg: 0.0,
+          luneSweep: !PREFERS_REDUCED,
+          luneSweepPhase: 0.0,
+
+          // Preset 3: Photonic Crystal
+          photonicU: 0.36, // a / lambda (TM bandgap [0.286, 0.421])
+          photonicA: 11, // lattice constant in cells (computed on grid init)
+
+          // Preset 4: WR-90 Waveguide + WGM Ring
+          wgRatio: 1.86, // f / f_c (cutoff at 1.0, TE20 at 2.0)
+          wgWidth: 20, // channel width in cells (computed on grid init)
+
+          // Preset 5: Stealth RCS
+          rcsType: 'stealth', // 'stealth' | 'corner' | 'cylinder'
+          rcsLambda: 13.0,
+          rcsAngleDeg: 0.0,
+          rcsPulse: false,
+
+          // Preset 6: EM Sandbox
+          sandboxLambda: 14.0,
+          sandboxTool: 'dipole', // 'dipole' | 'pec' | 'glass' | 'silicon' | 'erase'
+          sandboxDipoles: [
+            {x: 0.24, y: 0.5, amp: 1.0, phase: 0.0},
+            {x: 0.24, y: 0.34, amp: 0.85, phase: 0.0}
+          ],
+          sandboxActiveDipole: -1,
+
+          // Pointer & embedded ambient pointer
+          pointerDown: false,
+          pointerNx: 0.5,
+          pointerNy: 0.5,
+          pointerHover: false,
+          draggingTarget: false,
+          extPtrNx: 0.5,
+          extPtrNy: 0.5,
+          extPtrEnergy: 0,
+          impulse: {x: -100, y: -100, amp: 0, rad: 4.5},
+
+          // Engine info
+          engineMode: 'webgl2',
+          precisionLabel: 'F16',
+          substepsPerFrame: PREFERS_REDUCED ? 1 : 3,
+          isSoftwareGL: false
+        };
+
+        if (state.hudCollapsed) {
+          telemetryHud.classList.add('collapsed');
+          btnHudCollapse.textContent = '+';
+        }
+
+        let toastTimer = null;
+        function showToast(msg) {
+          toastEl.textContent = msg;
+          toastEl.classList.add('show');
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+        }
+
+        // ===================================================================
+        // 4. GRID GEOMETRY & CPU MATERIAL BUFFER
+        // ===================================================================
+        const grid = {
+          actW: 384,
+          actH: 216,
+          W: 424,
+          H: 256,
+          matData: null, // Float32Array(W * H * 4): [invEps, loss, pec, edgeVisual]
+          matBase: null, // Copy for Sandbox edits
+          matDirty: true,
+          vpW: 1280,
+          vpH: 720,
+          dpr: 1
+        };
+
+        function computeGridSize() {
+          const vw = Math.max(320, window.innerWidth || 1280);
+          const vh = Math.max(240, window.innerHeight || 720);
+          const aspect = clamp(vw / vh, 0.72, 2.35);
+          const targetArea = state.isSoftwareGL ? 58000 : 82944; // ~384x216 on GPU, ~320x180 on SwiftShader
+          let actH = Math.round(Math.sqrt(targetArea / aspect));
+          actH = clamp(actH, 168, 256);
+          actH = actH & ~1;
+          let actW = Math.round(actH * aspect);
+          actW = clamp(actW, 200, 448);
+          actW = actW & ~1;
+
+          grid.actW = actW;
+          grid.actH = actH;
+          grid.W = actW + PML_CELLS * 2;
+          grid.H = actH + PML_CELLS * 2;
+
+          // Parametric structural scales for exact physics ratios
+          state.photonicA = clamp(Math.round(actH / 18.0), 10, 12);
+          state.wgWidth = clamp(Math.round(actH * 0.094), 16, 22);
+          state.phasedSpacing = clamp(actH * 0.038, 6.8, 9.0);
+          if (state.simStep === 0) {
+            state.phasedLambda = state.phasedSpacing * 2.0; // Exact d/lambda = 0.50
+          }
+        }
+
+        function activeLambda() {
+          switch (state.preset) {
+            case 'phased':
+              return state.phasedLambda;
+            case 'luneburg':
+              return state.luneLambda;
+            case 'photonic':
+              return state.photonicA / state.photonicU;
+            case 'waveguide':
+              return (2.0 * state.wgWidth) / state.wgRatio;
+            case 'stealth':
+              return state.rcsLambda;
+            case 'sandbox':
+              return state.sandboxLambda;
+            default:
+              return 16.0;
+          }
+        }
+
+        // Convert screen normalized [0..1] (y=0 bottom, y=1 top) -> full grid cell
+        function normToGrid(nx, ny) {
+          return {
+            x: PML_CELLS + clamp(nx, 0, 1) * (grid.actW - 1),
+            y: PML_CELLS + clamp(ny, 0, 1) * (grid.actH - 1)
+          };
+        }
+
+        // ===================================================================
+        // 5. MATERIAL BUILDERS FOR ALL 6 PRESETS
+        // ===================================================================
+        function clearMatBuffer(buf) {
+          const n = grid.W * grid.H;
+          for (let i = 0; i < n; i++) {
+            const k = i * 4;
+            buf[k] = 1.0; // invEps = 1/1
+            buf[k + 1] = 0.0; // loss
+            buf[k + 2] = 0.0; // pec
+            buf[k + 3] = 0.0; // visual tag / index hint
+          }
+        }
+
+        function setCellMat(buf, x, y, invEps, loss, pec, vis) {
+          if (x < 0 || x >= grid.W || y < 0 || y >= grid.H) return;
+          const k = (y * grid.W + x) * 4;
+          buf[k] = invEps;
+          buf[k + 1] = loss;
+          buf[k + 2] = pec;
+          buf[k + 3] = vis;
+        }
+
+        function stampCircle(buf, cx, cy, r, eps, pec, visTag) {
+          const x0 = Math.max(0, Math.floor(cx - r - 2));
+          const x1 = Math.min(grid.W - 1, Math.ceil(cx + r + 2));
+          const y0 = Math.max(0, Math.floor(cy - r - 2));
+          const y1 = Math.min(grid.H - 1, Math.ceil(cy + r + 2));
+          const r2 = r * r;
+
+          for (let y = y0; y <= y1; y++) {
+            for (let x = x0; x <= x1; x++) {
+              if (pec > 0.5) {
+                const dx = x - cx;
+                const dy = y - cy;
+                if (dx * dx + dy * dy <= r2) {
+                  setCellMat(buf, x, y, 1.0, 0.0, 1.0, 1.0);
+                }
+              } else {
+                // 4x4 supersampled sub-pixel effective permittivity for crisp circular rods
+                let inside = 0;
+                for (let sy = 0; sy < 4; sy++) {
+                  const py = y - 0.375 + sy * 0.25 - cy;
+                  for (let sx = 0; sx < 4; sx++) {
+                    const px = x - 0.375 + sx * 0.25 - cx;
+                    if (px * px + py * py <= r2) inside++;
+                  }
+                }
+                if (inside > 0) {
+                  const f = inside / 16.0;
+                  const k = (y * grid.W + x) * 4;
+                  const curEps = 1.0 / Math.max(0.05, buf[k]);
+                  const nextEps = curEps * (1.0 - f) + eps * f;
+                  buf[k] = 1.0 / nextEps;
+                  buf[k + 2] = 0.0;
+                  buf[k + 3] = Math.max(buf[k + 3], visTag * f);
+                }
+              }
+            }
+          }
+        }
+
+        function stampRect(buf, x0, y0, x1, y1, eps, pec, visTag) {
+          const ix0 = Math.max(0, Math.floor(Math.min(x0, x1)));
+          const ix1 = Math.min(grid.W - 1, Math.ceil(Math.max(x0, x1)));
+          const iy0 = Math.max(0, Math.floor(Math.min(y0, y1)));
+          const iy1 = Math.min(grid.H - 1, Math.ceil(Math.max(y0, y1)));
+          const invEps = 1.0 / eps;
+          for (let y = iy0; y <= iy1; y++) {
+            for (let x = ix0; x <= ix1; x++) {
+              setCellMat(buf, x, y, pec > 0.5 ? 1.0 : invEps, 0.0, pec, visTag);
+            }
+          }
+        }
+
+        function distToSeg(px, py, ax, ay, bx, by) {
+          const vx = bx - ax;
+          const vy = by - ay;
+          const wx = px - ax;
+          const wy = py - ay;
+          const len2 = vx * vx + vy * vy;
+          const t = len2 > 1e-6 ? clamp((wx * vx + wy * vy) / len2, 0, 1) : 0;
+          const dx = wx - t * vx;
+          const dy = wy - t * vy;
+          return Math.hypot(dx, dy);
+        }
+
+        function stampSegment(
+          buf,
+          ax,
+          ay,
+          bx,
+          by,
+          halfThick,
+          eps,
+          pec,
+          visTag
+        ) {
+          const pad = halfThick + 2;
+          const x0 = Math.max(0, Math.floor(Math.min(ax, bx) - pad));
+          const x1 = Math.min(grid.W - 1, Math.ceil(Math.max(ax, bx) + pad));
+          const y0 = Math.max(0, Math.floor(Math.min(ay, by) - pad));
+          const y1 = Math.min(grid.H - 1, Math.ceil(Math.max(ay, by) + pad));
+          const invEps = 1.0 / eps;
+          for (let y = y0; y <= y1; y++) {
+            for (let x = x0; x <= x1; x++) {
+              if (distToSeg(x, y, ax, ay, bx, by) <= halfThick) {
+                setCellMat(
+                  buf,
+                  x,
+                  y,
+                  pec > 0.5 ? 1.0 : invEps,
+                  0.0,
+                  pec,
+                  visTag
+                );
+              }
+            }
+          }
+        }
+
+        function pointInPoly(px, py, pts) {
+          let inside = false;
+          for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+            const xi = pts[i][0];
+            const yi = pts[i][1];
+            const xj = pts[j][0];
+            const yj = pts[j][1];
+            const intersect =
+              yi > py !== yj > py &&
+              px < ((xj - xi) * (py - yi)) / (yj - yi + 1e-9) + xi;
+            if (intersect) inside = !inside;
+          }
+          return inside;
+        }
+
+        function stampPolygonPEC(buf, pts) {
+          let minX = grid.W;
+          let maxX = 0;
+          let minY = grid.H;
+          let maxY = 0;
+          for (let i = 0; i < pts.length; i++) {
+            minX = Math.min(minX, pts[i][0]);
+            maxX = Math.max(maxX, pts[i][0]);
+            minY = Math.min(minY, pts[i][1]);
+            maxY = Math.max(maxY, pts[i][1]);
+          }
+          const x0 = Math.max(0, Math.floor(minX - 1));
+          const x1 = Math.min(grid.W - 1, Math.ceil(maxX + 1));
+          const y0 = Math.max(0, Math.floor(minY - 1));
+          const y1 = Math.min(grid.H - 1, Math.ceil(maxY + 1));
+          for (let y = y0; y <= y1; y++) {
+            for (let x = x0; x <= x1; x++) {
+              if (pointInPoly(x, y, pts)) {
+                setCellMat(buf, x, y, 1.0, 0.0, 1.0, 1.0);
+              }
+            }
+          }
+        }
+
+        // Preset geometric layout helpers (shared between FDTD builder and overlay)
+        function getLuneburgGeom() {
+          const cx = PML_CELLS + grid.actW * 0.54;
+          const cy = PML_CELLS + grid.actH * 0.5;
+          const R = Math.min(grid.actW * 0.2, grid.actH * 0.31);
+          return {cx, cy, R};
+        }
+
+        function getPhotonicGeom() {
+          const a = state.photonicA;
+          const cols = Math.floor((grid.actW * 0.68) / a);
+          const rows = Math.floor((grid.actH * 0.84) / a);
+          const startX =
+            PML_CELLS + Math.round((grid.actW - (cols - 1) * a) * 0.48);
+          const startY =
+            PML_CELLS + Math.round((grid.actH - (rows - 1) * a) * 0.5);
+          const bendRow = Math.floor(rows * 0.36);
+          const bendCol = Math.floor(cols * 0.55);
+          const srcX = startX + a * 0.4;
+          const srcY = startY + bendRow * a;
+          return {a, cols, rows, startX, startY, bendRow, bendCol, srcX, srcY};
+        }
+
+        function getWaveguideGeom() {
+          const wgW = state.wgWidth;
+          const busY = PML_CELLS + Math.round(grid.actH * 0.33);
+          const metalEndX = PML_CELLS + Math.round(grid.actW * 0.31);
+          const ringR = clamp(Math.round(grid.actH * 0.165), 26, 38);
+          const ringThick = clamp(Math.round(grid.actH * 0.036), 6, 8);
+          const slabThick = clamp(Math.round(grid.actH * 0.028), 5, 7);
+          const gap = 2;
+          const ringCx = PML_CELLS + Math.round(grid.actW * 0.48);
+          const ringCy = busY + Math.round(slabThick * 0.5) + gap + ringR;
+          const dropY = ringCy + ringR + gap + Math.round(slabThick * 0.5);
+          const srcX = PML_CELLS + 14;
+          return {
+            wgW,
+            busY,
+            metalEndX,
+            ringR,
+            ringThick,
+            slabThick,
+            gap,
+            ringCx,
+            ringCy,
+            dropY,
+            srcX
+          };
+        }
+
+        function getStealthGeom() {
+          const cx = PML_CELLS + grid.actW * 0.58;
+          const cy = PML_CELLS + grid.actH * 0.5;
+          const scale = Math.min(grid.actW * 0.14, grid.actH * 0.23);
+          const srcX = PML_CELLS + grid.actW * 0.14;
+          return {cx, cy, scale, srcX};
+        }
+
+        function buildPresetMaterials(keepSandboxCustom) {
+          if (!grid.matData || grid.matData.length !== grid.W * grid.H * 4) {
+            grid.matData = new Float32Array(grid.W * grid.H * 4);
+          }
+          const buf = grid.matData;
+
+          if (state.preset === 'sandbox' && keepSandboxCustom) {
+            grid.matDirty = true;
+            return;
+          }
+
+          clearMatBuffer(buf);
+
+          if (state.preset === 'phased') {
+            if (state.phasedTargetOn) {
+              const tp = normToGrid(state.phasedTargetX, state.phasedTargetY);
+              const r = clamp(grid.actH * 0.044, 7, 11);
+              // Compact faceted metallic radar target
+              const pts = [
+                [tp.x - r * 1.25, tp.y],
+                [tp.x + r * 0.35, tp.y + r * 0.95],
+                [tp.x + r * 1.1, tp.y + r * 0.28],
+                [tp.x + r * 0.72, tp.y],
+                [tp.x + r * 1.1, tp.y - r * 0.28],
+                [tp.x + r * 0.35, tp.y - r * 0.95]
+              ];
+              stampPolygonPEC(buf, pts);
+            }
+          } else if (state.preset === 'luneburg') {
+            const {cx, cy, R} = getLuneburgGeom();
+            const x0 = Math.max(0, Math.floor(cx - R - 2));
+            const x1 = Math.min(grid.W - 1, Math.ceil(cx + R + 2));
+            const y0 = Math.max(0, Math.floor(cy - R - 2));
+            const y1 = Math.min(grid.H - 1, Math.ceil(cy + R + 2));
+            const invR2 = 1.0 / (R * R);
+            for (let y = y0; y <= y1; y++) {
+              const dy = y - cy;
+              for (let x = x0; x <= x1; x++) {
+                const dx = x - cx;
+                const u2 = (dx * dx + dy * dy) * invR2;
+                if (u2 < 1.0) {
+                  const eps = 2.0 - u2; // Exact Luneburg profile: n^2(r) = 2 - (r/R)^2
+                  const vis = 0.22 + 0.55 * (1.0 - u2);
+                  setCellMat(buf, x, y, 1.0 / eps, 0.0, 0.0, vis);
+                }
+              }
+            }
+          } else if (state.preset === 'photonic') {
+            const g = getPhotonicGeom();
+            const rodR = g.a * 0.2;
+            const epsSi = 11.5;
+            for (let r = 0; r < g.rows; r++) {
+              for (let c = 0; c < g.cols; c++) {
+                // Single-row L-bend defect waveguide: horizontal entry + sharp 90 deg upward exit
+                const inHorizLeg = r === g.bendRow && c <= g.bendCol;
+                const inVertLeg = c === g.bendCol && r >= g.bendRow;
+                if (inHorizLeg || inVertLeg) continue;
+                const rx = g.startX + c * g.a;
+                const ry = g.startY + r * g.a;
+                stampCircle(buf, rx, ry, rodR, epsSi, 0.0, 0.92);
+              }
+            }
+            // Small PEC backstop behind left entrance to direct energy cleanly rightward
+            stampRect(
+              buf,
+              g.startX - g.a * 0.85,
+              g.srcY - g.a * 0.9,
+              g.startX - g.a * 0.55,
+              g.srcY + g.a * 0.9,
+              1.0,
+              1.0,
+              1.0
+            );
+          } else if (state.preset === 'waveguide') {
+            const g = getWaveguideGeom();
+            const halfW = g.wgW * 0.5;
+            const wallT = 3;
+            // 1. Metallic PEC WR-90 Waveguide duct on the left (extends into left PML cleanly)
+            stampRect(
+              buf,
+              0,
+              g.busY + halfW,
+              g.metalEndX,
+              g.busY + halfW + wallT,
+              1.0,
+              1.0,
+              1.0
+            );
+            stampRect(
+              buf,
+              0,
+              g.busY - halfW - wallT,
+              g.metalEndX,
+              g.busY - halfW,
+              1.0,
+              1.0,
+              1.0
+            );
+            // Back PEC endcap behind source for clean unidirectional TE10 launch
+            stampRect(
+              buf,
+              g.srcX - 7,
+              g.busY - halfW - wallT,
+              g.srcX - 4,
+              g.busY + halfW + wallT,
+              1.0,
+              1.0,
+              1.0
+            );
+
+            // 2. Smooth adiabatic dielectric impedance taper from WR-90 mouth into n=2.0 bus
+            const epsRing = 4.0;
+            const taperStart = g.metalEndX - 18;
+            const taperEnd = g.metalEndX + 14;
+            for (let x = taperStart; x < grid.W; x++) {
+              const t = clamp((x - taperStart) / (taperEnd - taperStart), 0, 1);
+              const tSmooth = t * t * (3 - 2 * t);
+              const halfH =
+                (1 - tSmooth) * (halfW - 1.0) + tSmooth * (g.slabThick * 0.5);
+              const localEps =
+                1.0 + (epsRing - 1.0) * clamp(tSmooth * 1.15, 0, 1);
+              for (
+                let y = Math.floor(g.busY - halfH);
+                y <= Math.ceil(g.busY + halfH);
+                y++
+              ) {
+                if (x <= g.metalEndX && Math.abs(y - g.busY) >= halfW) continue;
+                setCellMat(
+                  buf,
+                  x,
+                  y,
+                  1.0 / localEps,
+                  0.0,
+                  0.0,
+                  0.25 + 0.42 * tSmooth
+                );
+              }
+            }
+
+            // 3. Circular Dielectric WGM Microresonator Ring (eps = 4.0, n = 2.0)
+            const rOut = g.ringR;
+            const rIn = g.ringR - g.ringThick;
+            const x0 = Math.max(0, Math.floor(g.ringCx - rOut - 2));
+            const x1 = Math.min(grid.W - 1, Math.ceil(g.ringCx + rOut + 2));
+            const y0 = Math.max(0, Math.floor(g.ringCy - rOut - 2));
+            const y1 = Math.min(grid.H - 1, Math.ceil(g.ringCy + rOut + 2));
+            for (let y = y0; y <= y1; y++) {
+              for (let x = x0; x <= x1; x++) {
+                let inside = 0;
+                for (let sy = 0; sy < 4; sy++) {
+                  const py = y - 0.375 + sy * 0.25 - g.ringCy;
+                  for (let sx = 0; sx < 4; sx++) {
+                    const px = x - 0.375 + sx * 0.25 - g.ringCx;
+                    const rr = Math.hypot(px, py);
+                    if (rr <= rOut && rr >= rIn) inside++;
+                  }
+                }
+                if (inside > 0) {
+                  const f = inside / 16.0;
+                  const eps = 1.0 * (1.0 - f) + epsRing * f;
+                  setCellMat(buf, x, y, 1.0 / eps, 0.0, 0.0, 0.72 * f);
+                }
+              }
+            }
+
+            // 4. Upper Dielectric Drop Port Bus Waveguide
+            const dropStartX = g.ringCx - Math.round(grid.actW * 0.2);
+            stampRect(
+              buf,
+              dropStartX,
+              g.dropY - g.slabThick * 0.5,
+              grid.W - 1,
+              g.dropY + g.slabThick * 0.5,
+              epsRing,
+              0.0,
+              0.65
+            );
+          } else if (state.preset === 'stealth') {
+            const g = getStealthGeom();
+            const ang = state.rcsAngleDeg * DEG;
+            const ca = Math.cos(ang);
+            const sa = Math.sin(ang);
+            const rot = (lx, ly) => [
+              g.cx + lx * ca - ly * sa,
+              g.cy + lx * sa + ly * ca
+            ];
+
+            if (state.rcsType === 'stealth') {
+              // Faceted F-117 Nighthawk diamond/arrowhead cross-section:
+              // Sharp 30-deg leading wedge deflects radar waves cleanly to +-60 deg!
+              const s = g.scale;
+              const pts = [
+                rot(-s * 1.15, 0),
+                rot(s * 0.48, s * 0.92),
+                rot(s * 0.92, s * 0.42),
+                rot(s * 0.52, 0),
+                rot(s * 0.92, -s * 0.42),
+                rot(s * 0.48, -s * 0.92)
+              ];
+              stampPolygonPEC(buf, pts);
+            } else if (state.rcsType === 'corner') {
+              // 90-degree Corner Retroreflector facing left (-x)
+              const s = g.scale * 0.96;
+              const apex = rot(s * 0.62, 0);
+              const topTip = rot(s * 0.62 - s * 1.05, s * 1.05);
+              const botTip = rot(s * 0.62 - s * 1.05, -s * 1.05);
+              stampSegment(
+                buf,
+                apex[0],
+                apex[1],
+                topTip[0],
+                topTip[1],
+                2.5,
+                1.0,
+                1.0,
+                1.0
+              );
+              stampSegment(
+                buf,
+                apex[0],
+                apex[1],
+                botTip[0],
+                botTip[1],
+                2.5,
+                1.0,
+                1.0,
+                1.0
+              );
+            } else {
+              // Reference PEC Cylinder
+              stampCircle(buf, g.cx, g.cy, g.scale * 0.52, 1.0, 1.0, 1.0);
+            }
+          } else if (state.preset === 'sandbox') {
+            stampSandboxDoubleSlit(buf);
+          }
+
+          grid.matDirty = true;
+        }
+
+        function stampSandboxDoubleSlit(buf) {
+          clearMatBuffer(buf);
+          const wallX = PML_CELLS + Math.round(grid.actW * 0.44);
+          const midY = PML_CELLS + Math.round(grid.actH * 0.5);
+          const slitSep = Math.round(grid.actH * 0.16);
+          const slitHalf = Math.max(5, Math.round(grid.actH * 0.036));
+          // Vertical PEC wall with two crisp slits
+          stampRect(
+            buf,
+            wallX - 2,
+            PML_CELLS,
+            wallX + 2,
+            midY - slitSep - slitHalf,
+            1.0,
+            1.0,
+            1.0
+          );
+          stampRect(
+            buf,
+            wallX - 2,
+            midY - slitSep + slitHalf,
+            wallX + 2,
+            midY + slitSep - slitHalf,
+            1.0,
+            1.0,
+            1.0
+          );
+          stampRect(
+            buf,
+            wallX - 2,
+            midY + slitSep + slitHalf,
+            wallX + 2,
+            PML_CELLS + grid.actH,
+            1.0,
+            1.0,
+            1.0
+          );
+          // Optional glass converging lens to the right for extra beauty
+          const lx = PML_CELLS + Math.round(grid.actW * 0.72);
+          const ly = midY;
+          const R = grid.actH * 0.34;
+          const offset = R * 0.76;
+          for (
+            let y = Math.floor(ly - R * 0.65);
+            y <= Math.ceil(ly + R * 0.65);
+            y++
+          ) {
+            for (
+              let x = Math.floor(lx - R * 0.3);
+              x <= Math.ceil(lx + R * 0.3);
+              x++
+            ) {
+              const d1 = Math.hypot(x - (lx - offset), y - ly);
+              const d2 = Math.hypot(x - (lx + offset), y - ly);
+              if (d1 < R && d2 < R) {
+                setCellMat(buf, x, y, 1.0 / 2.56, 0.0, 0.0, 0.48); // Glass n=1.6
+              }
+            }
+          }
+          state.sandboxDipoles = [{x: 0.22, y: 0.5, amp: 1.05, phase: 0.0}];
+        }
+
+        function stampSandboxDish(buf) {
+          clearMatBuffer(buf);
+          const vx = PML_CELLS + grid.actW * 0.24;
+          const vy = PML_CELLS + grid.actH * 0.5;
+          const focal = grid.actH * 0.22;
+          const halfH = grid.actH * 0.38;
+          let prevX = null;
+          let prevY = null;
+          for (let i = -40; i <= 40; i++) {
+            const dy = (i / 40) * halfH;
+            const dx = (dy * dy) / (4 * focal);
+            const px = vx + dx;
+            const py = vy + dy;
+            if (prevX !== null) {
+              stampSegment(buf, prevX, prevY, px, py, 2.3, 1.0, 1.0, 1.0);
+            }
+            prevX = px;
+            prevY = py;
+          }
+          // Place feed dipole right at the parabola focus!
+          const fx = (vx + focal - PML_CELLS) / (grid.actW - 1);
+          state.sandboxDipoles = [
+            {x: clamp(fx, 0.1, 0.9), y: 0.5, amp: 1.05, phase: 0.0}
+          ];
+          // Small glass prism downstream
+          const prX = PML_CELLS + grid.actW * 0.68;
+          const prY = vy;
+          const s = grid.actH * 0.18;
+          const pts = [
+            [prX - s * 0.6, prY - s * 0.85],
+            [prX + s * 0.85, prY - s * 0.1],
+            [prX - s * 0.45, prY + s * 0.9]
+          ];
+          for (let y = Math.floor(prY - s); y <= Math.ceil(prY + s); y++) {
+            for (let x = Math.floor(prX - s); x <= Math.ceil(prX + s); x++) {
+              if (pointInPoly(x, y, pts)) {
+                setCellMat(buf, x, y, 1.0 / 2.56, 0.0, 0.0, 0.5);
+              }
+            }
+          }
+        }
+
+        // ===================================================================
+        // 6. WEBGL2 FDTD ENGINE (YEE GRID + BERENGER SPLIT-FIELD PML)
+        // ===================================================================
+        let gl = null;
+        const glRes = {
+          ready: false,
+          encode8: false,
+          internalFormat: 0,
+          texType: 0,
+          vao: null,
+          simA: null,
+          simB: null,
+          accumA: null,
+          accumB: null,
+          matTex: null,
+          progH: null,
+          progE: null,
+          progAccum: null,
+          progDisplay: null,
+          uH: {},
+          uE: {},
+          uAccum: {},
+          uDisp: {}
+        };
+
+        const QUAD_VS = `#version 300 es
+precision highp float;
+out vec2 vUv;
+void main() {
+  vec2 p = vec2(float((gl_VertexID & 1) << 2), float((gl_VertexID & 2) << 1)) - 1.0;
+  vUv = p * 0.5 + 0.5;
+  gl_Position = vec4(p, 0.0, 1.0);
+}
+`;
+
+        function buildShaderCommon(encode8) {
+          return `#version 300 es
+precision highp float;
+precision highp int;
+#define ENCODE_8BIT ${encode8 ? 1 : 0}
+#define FIELD_RANGE 3.2
+
+vec4 decodeField(vec4 c) {
+#if ENCODE_8BIT
+  return (c - 0.5) * (2.0 * FIELD_RANGE);
+#else
+  return c;
+#endif
+}
+
+vec4 encodeField(vec4 v) {
+#if ENCODE_8BIT
+  return clamp(v / (2.0 * FIELD_RANGE) + 0.5, 0.0, 1.0);
+#else
+  return clamp(v, vec4(-18.0), vec4(18.0));
+#endif
+}
+
+float pmlSigma(float coord, float size, float pmlW, float sigMax) {
+  float dL = max(0.0, pmlW - coord) / pmlW;
+  float dR = max(0.0, coord - (size - 1.0 - pmlW)) / pmlW;
+  float d = clamp(max(dL, dR), 0.0, 1.0);
+  return sigMax * d * d * d;
+}
+
+float expm1Ratio(float x) {
+  return (x < 1e-4) ? (1.0 - 0.5 * x + (x * x) * 0.1666667) : ((1.0 - exp(-x)) / x);
+}
+
+float safeVal(float x) {
+  return (isnan(x) || isinf(x)) ? 0.0 : x;
+}
+`;
+        }
+
+        function buildUpdateHFS(encode8) {
+          return (
+            buildShaderCommon(encode8) +
+            `
+uniform sampler2D uField;
+uniform ivec2 uGridSize;
+uniform float uDt;
+uniform float uPmlW;
+uniform float uSigMax;
+
+out vec4 fragColor;
+
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  ivec2 maxC = uGridSize - 1;
+
+  vec4 cur = decodeField(texelFetch(uField, p, 0));
+  vec4 rightC = decodeField(texelFetch(uField, min(p + ivec2(1, 0), maxC), 0));
+  vec4 upC = decodeField(texelFetch(uField, min(p + ivec2(0, 1), maxC), 0));
+
+  float Ez = cur.r + cur.g;
+  float EzRight = rightC.r + rightC.g;
+  float EzUp = upC.r + upC.g;
+
+  // Half-cell staggered Berenger PML magnetic conductivities
+  float sigYs = pmlSigma(float(p.y) + 0.5, float(uGridSize.y), uPmlW, uSigMax);
+  float sigXs = pmlSigma(float(p.x) + 0.5, float(uGridSize.x), uPmlW, uSigMax);
+
+  float bHx = exp(-sigYs * uDt);
+  float cHx = uDt * expm1Ratio(sigYs * uDt);
+  float bHy = exp(-sigXs * uDt);
+  float cHy = uDt * expm1Ratio(sigXs * uDt);
+
+  // Faraday's law: dHx/dt = -dEz/dy, dHy/dt = +dEz/dx (normalized mu_r = 1)
+  float Hx = safeVal(bHx * cur.b - cHx * (EzUp - Ez));
+  float Hy = safeVal(bHy * cur.a + cHy * (EzRight - Ez));
+
+  fragColor = encodeField(vec4(cur.r, cur.g, Hx, Hy));
+}
+`
+          );
+        }
+
+        function buildUpdateEFS(encode8) {
+          return (
+            buildShaderCommon(encode8) +
+            `
+uniform sampler2D uField;
+uniform sampler2D uMat;
+uniform ivec2 uGridSize;
+uniform float uDt;
+uniform float uPmlW;
+uniform float uSigMax;
+
+// Source controls
+uniform int uSrcType;
+uniform float uPhase;
+uniform float uK;
+uniform float uRamp;
+uniform vec4 uSrcA; // Preset-specific vector A
+uniform vec4 uSrcB; // Preset-specific vector B
+uniform vec4 uDipoles[8];
+uniform int uDipoleCount;
+uniform vec4 uImpulse; // (x, y, amp, radius)
+
+out vec4 fragColor;
+
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+
+  // Outer PEC closure behind the 20-cell PML
+  if (p.x <= 0 || p.y <= 0 || p.x >= uGridSize.x - 1 || p.y >= uGridSize.y - 1) {
+    vec4 cur = decodeField(texelFetch(uField, p, 0));
+    fragColor = encodeField(vec4(0.0, 0.0, cur.b, cur.a));
+    return;
+  }
+
+  vec4 cur = decodeField(texelFetch(uField, p, 0));
+  vec4 leftC = decodeField(texelFetch(uField, p - ivec2(1, 0), 0));
+  vec4 downC = decodeField(texelFetch(uField, p - ivec2(0, 1), 0));
+  vec4 mat = texelFetch(uMat, p, 0);
+
+  float invEps = mat.r;
+  float loss = mat.g;
+  float pec = mat.b;
+
+  float Ezx = 0.0;
+  float Ezy = 0.0;
+
+  if (pec < 0.5) {
+    float sigX = pmlSigma(float(p.x), float(uGridSize.x), uPmlW, uSigMax) + loss;
+    float sigY = pmlSigma(float(p.y), float(uGridSize.y), uPmlW, uSigMax) + loss;
+
+    float bEx = exp(-sigX * uDt);
+    float cEx = uDt * expm1Ratio(sigX * uDt);
+    float bEy = exp(-sigY * uDt);
+    float cEy = uDt * expm1Ratio(sigY * uDt);
+
+    float dHy_dx = cur.a - leftC.a;
+    float dHx_dy = cur.b - downC.b;
+
+    // Ampere's law (split-field Berenger PML matched for arbitrary eps_r)
+    Ezx = safeVal(bEx * cur.r + (cEx * invEps) * dHy_dx);
+    Ezy = safeVal(bEy * cur.g - (cEy * invEps) * dHx_dy);
+
+    // ---- Soft Electromagnetic Source Injection ----
+    vec2 fp = vec2(float(p.x), float(p.y));
+    float src = 0.0;
+
+    if (uSrcType == 0) {
+      // Preset 1: 12-element AESA Phased Array (directional forward cardioid pair)
+      // uSrcA: (x0, y0, spacing, sinTheta0); uSrcB: (cosTheta0, ds, normAmp, 0)
+      float x0 = uSrcA.x;
+      float ds = uSrcB.y;
+      if (fp.x > x0 - ds - 2.6 && fp.x < x0 + 2.6) {
+        float y0 = uSrcA.y;
+        float spacing = uSrcA.z;
+        float sinTh = uSrcA.w;
+        float cosTh = uSrcB.x;
+        float dxF = fp.x - x0;
+        float dxB = fp.x - (x0 - ds);
+        for (int m = 0; m < 12; m++) {
+          float idx = float(m) - 5.5;
+          float ym = y0 + idx * spacing;
+          float dy = fp.y - ym;
+          float r2F = dxF * dxF + dy * dy;
+          float r2B = dxB * dxB + dy * dy;
+          if (r2F < 6.0 || r2B < 6.0) {
+            float ph = uPhase - idx * uK * spacing * sinTh;
+            float sF = (r2F < 6.0) ? exp(-r2F * 0.9) * sin(ph) : 0.0;
+            float sB = (r2B < 6.0) ? -exp(-r2B * 0.9) * sin(ph - uK * ds * cosTh) : 0.0;
+            src += uSrcB.z * (sF + sB);
+          }
+        }
+      }
+    } else if (uSrcType == 1) {
+      // Preset 2: Luneburg Lens Unidirectional Collimated Plane Wave Launcher
+      // uSrcA = (centerX, centerY, dirX, dirY); uSrcB = (halfWidth, ds, normAmp, 0)
+      vec2 rel = fp - uSrcA.xy;
+      vec2 fwd = uSrcA.zw;
+      vec2 tang = vec2(-fwd.y, fwd.x);
+      float along = dot(rel, fwd);
+      float across = dot(rel, tang);
+      float halfW = uSrcB.x;
+      if (abs(across) < halfW * 1.45 && along > -5.5 && along < 3.5) {
+        float transEnv = exp(-pow(across / (halfW * 0.8), 4.0));
+        float ds = uSrcB.y;
+        float gFront = exp(-along * along * 1.15);
+        float gBack = exp(-pow(along + ds, 2.0) * 1.15);
+        float w1 = sin(uPhase);
+        float w2 = -sin(uPhase - uK * ds);
+        src += uSrcB.z * transEnv * (gFront * w1 + gBack * w2);
+      }
+    } else if (uSrcType == 2) {
+      // Preset 3: Photonic Crystal Defect Waveguide Soft Dipole Launcher
+      // uSrcA = (srcX, srcY, radius, amp)
+      vec2 d = fp - uSrcA.xy;
+      float r2 = dot(d, d);
+      if (r2 < 18.0) {
+        src += uSrcA.w * exp(-r2 / max(1.0, uSrcA.z)) * sin(uPhase);
+      }
+    } else if (uSrcType == 3) {
+      // Preset 4: WR-90 Metallic Waveguide exact TE10 modal launcher
+      // uSrcA = (srcX, busY, wgWidth, mode2Mix)
+      float dx = fp.x - uSrcA.x;
+      float halfW = uSrcA.z * 0.5;
+      float dy = fp.y - uSrcA.y;
+      if (abs(dx) < 2.6 && abs(dy) < halfW - 0.3) {
+        float u = (dy + halfW) / uSrcA.z;
+        float modeProf = sin(3.14159265 * u) + uSrcA.w * sin(6.2831853 * u);
+        src += 0.62 * exp(-dx * dx * 1.1) * modeProf * sin(uPhase);
+      }
+    } else if (uSrcType == 4) {
+      // Preset 5: Stealth RCS Unidirectional Collimated Microwave Beam (CW or Pulsed)
+      // uSrcA = (srcX, cy, halfW, ds); uSrcB = (normAmp, pulseEnv, 0, 0)
+      float along = fp.x - uSrcA.x;
+      float across = fp.y - uSrcA.y;
+      float halfW = uSrcA.z;
+      if (abs(across) < halfW * 1.45 && along > -5.5 && along < 3.5) {
+        float transEnv = exp(-pow(across / (halfW * 0.8), 4.0));
+        float ds = uSrcA.w;
+        float gFront = exp(-along * along * 1.15);
+        float gBack = exp(-pow(along + ds, 2.0) * 1.15);
+        float w1 = sin(uPhase);
+        float w2 = -sin(uPhase - uK * ds);
+        src += uSrcB.x * uSrcB.y * transEnv * (gFront * w1 + gBack * w2);
+      }
+    } else if (uSrcType == 5) {
+      // Preset 6: EM Sandbox multi-dipole array
+      for (int i = 0; i < 8; i++) {
+        if (i >= uDipoleCount) break;
+        vec2 d = fp - uDipoles[i].xy;
+        float r2 = dot(d, d);
+        if (r2 < 12.0) {
+          src += 0.64 * uDipoles[i].z * exp(-r2 * 0.72) * sin(uPhase + uDipoles[i].w);
+        }
+      }
+    }
+
+    // Transient interactive pointer ripple impulse
+    if (abs(uImpulse.z) > 0.001) {
+      vec2 di = fp - uImpulse.xy;
+      float ri2 = dot(di, di);
+      float rad = max(1.5, uImpulse.w);
+      if (ri2 < rad * rad * 4.5) {
+        src += uImpulse.z * exp(-ri2 / (rad * rad));
+      }
+    }
+
+    src *= uRamp;
+    Ezx += 0.5 * src;
+    Ezy += 0.5 * src;
+  }
+
+  fragColor = encodeField(vec4(Ezx, Ezy, cur.b, cur.a));
+}
+`
+          );
+        }
+
+        function buildAccumFS(encode8) {
+          return (
+            buildShaderCommon(encode8) +
+            `
+uniform sampler2D uField;
+uniform sampler2D uPrevAccum;
+uniform ivec2 uGridSize;
+uniform float uAlpha;
+
+out vec4 fragColor;
+
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  ivec2 pL = max(p - ivec2(1, 0), ivec2(0));
+  ivec2 pD = max(p - ivec2(0, 1), ivec2(0));
+
+  vec4 cur = decodeField(texelFetch(uField, p, 0));
+  vec4 leftC = decodeField(texelFetch(uField, pL, 0));
+  vec4 downC = decodeField(texelFetch(uField, pD, 0));
+
+  float Ez = cur.r + cur.g;
+  // Spatial centering of Hx(i, j+1/2) and Hy(i+1/2, j) onto (i, j)
+  float Hx = 0.5 * (cur.b + downC.b);
+  float Hy = 0.5 * (cur.a + leftC.a);
+
+  // Instantaneous Poynting vector S = E x H = (-Ez*Hy, +Ez*Hx)
+  float Sx = -Ez * Hy;
+  float Sy = Ez * Hx;
+  float I = Ez * Ez;
+
+  vec4 prev = texelFetch(uPrevAccum, p, 0);
+#if ENCODE_8BIT
+  vec4 prevDec = vec4(prev.r * 3.0, (prev.g - 0.5) * 4.0, (prev.b - 0.5) * 4.0, prev.a * 3.0);
+  float nextI = mix(prevDec.r, I, uAlpha);
+  float nextSx = mix(prevDec.g, Sx, uAlpha);
+  float nextSy = mix(prevDec.b, Sy, uAlpha);
+  float nextPk = max(prevDec.a * 0.992, abs(Ez));
+  fragColor = vec4(
+    clamp(nextI / 3.0, 0.0, 1.0),
+    clamp(nextSx * 0.25 + 0.5, 0.0, 1.0),
+    clamp(nextSy * 0.25 + 0.5, 0.0, 1.0),
+    clamp(nextPk / 3.0, 0.0, 1.0)
+  );
+#else
+  float nextI = safeVal(mix(prev.r, I, uAlpha));
+  float nextSx = safeVal(mix(prev.g, Sx, uAlpha));
+  float nextSy = safeVal(mix(prev.b, Sy, uAlpha));
+  float nextPk = safeVal(max(prev.a * 0.992, abs(Ez)));
+  fragColor = vec4(
+    clamp(nextI, 0.0, 50.0),
+    clamp(nextSx, -25.0, 25.0),
+    clamp(nextSy, -25.0, 25.0),
+    clamp(nextPk, 0.0, 18.0)
+  );
+#endif
+}
+`
+          );
+        }
+
+        function buildDisplayFS(encode8) {
+          return (
+            buildShaderCommon(encode8) +
+            `
+in vec2 vUv;
+uniform sampler2D uField;
+uniform sampler2D uAccum;
+uniform sampler2D uMat;
+uniform ivec2 uGridSize;
+uniform vec2 uViewport;
+uniform float uPmlW;
+uniform int uVizMode; // 0: E_z, 1: Intensity, 2: Poynting, 3: Phase & H-Quiver
+uniform int uPreset;
+uniform float uTime;
+uniform float uGain;
+
+out vec4 fragColor;
+
+vec4 fetchFieldBilinear(vec2 cellPos) {
+  vec2 f = floor(cellPos);
+  vec2 t = cellPos - f;
+  ivec2 p00 = clamp(ivec2(f), ivec2(0), uGridSize - 1);
+  ivec2 p10 = min(p00 + ivec2(1, 0), uGridSize - 1);
+  ivec2 p01 = min(p00 + ivec2(0, 1), uGridSize - 1);
+  ivec2 p11 = min(p00 + ivec2(1, 1), uGridSize - 1);
+
+  vec4 c00 = decodeField(texelFetch(uField, p00, 0));
+  vec4 c10 = decodeField(texelFetch(uField, p10, 0));
+  vec4 c01 = decodeField(texelFetch(uField, p01, 0));
+  vec4 c11 = decodeField(texelFetch(uField, p11, 0));
+  return mix(mix(c00, c10, t.x), mix(c01, c11, t.x), t.y);
+}
+
+vec4 fetchAccumBilinear(vec2 cellPos) {
+  vec2 f = floor(cellPos);
+  vec2 t = cellPos - f;
+  ivec2 p00 = clamp(ivec2(f), ivec2(0), uGridSize - 1);
+  ivec2 p10 = min(p00 + ivec2(1, 0), uGridSize - 1);
+  ivec2 p01 = min(p00 + ivec2(0, 1), uGridSize - 1);
+  ivec2 p11 = min(p00 + ivec2(1, 1), uGridSize - 1);
+
+  vec4 a00 = texelFetch(uAccum, p00, 0);
+  vec4 a10 = texelFetch(uAccum, p10, 0);
+  vec4 a01 = texelFetch(uAccum, p01, 0);
+  vec4 a11 = texelFetch(uAccum, p11, 0);
+  vec4 v = mix(mix(a00, a10, t.x), mix(a01, a11, t.x), t.y);
+#if ENCODE_8BIT
+  return vec4(v.r * 3.0, (v.g - 0.5) * 4.0, (v.b - 0.5) * 4.0, v.a * 3.0);
+#else
+  return v;
+#endif
+}
+
+vec4 fetchMatBilinear(vec2 cellPos) {
+  vec2 f = floor(cellPos);
+  vec2 t = cellPos - f;
+  ivec2 p00 = clamp(ivec2(f), ivec2(0), uGridSize - 1);
+  ivec2 p10 = min(p00 + ivec2(1, 0), uGridSize - 1);
+  ivec2 p01 = min(p00 + ivec2(0, 1), uGridSize - 1);
+  ivec2 p11 = min(p00 + ivec2(1, 1), uGridSize - 1);
+
+  vec4 m00 = texelFetch(uMat, p00, 0);
+  vec4 m10 = texelFetch(uMat, p10, 0);
+  vec4 m01 = texelFetch(uMat, p01, 0);
+  vec4 m11 = texelFetch(uMat, p11, 0);
+  return mix(mix(m00, m10, t.x), mix(m01, m11, t.x), t.y);
+}
+
+// Perceptually rich Inferno / Plasma luminance ramp
+vec3 infernoRamp(float x) {
+  x = clamp(x, 0.0, 1.0);
+  vec3 c0 = vec3(0.016, 0.022, 0.062);
+  vec3 c1 = vec3(0.165, 0.045, 0.340);
+  vec3 c2 = vec3(0.510, 0.115, 0.435);
+  vec3 c3 = vec3(0.840, 0.255, 0.280);
+  vec3 c4 = vec3(0.985, 0.560, 0.110);
+  vec3 c5 = vec3(0.995, 0.960, 0.720);
+  if (x < 0.20) return mix(c0, c1, x / 0.20);
+  if (x < 0.42) return mix(c1, c2, (x - 0.20) / 0.22);
+  if (x < 0.65) return mix(c2, c3, (x - 0.42) / 0.23);
+  if (x < 0.86) return mix(c3, c4, (x - 0.65) / 0.21);
+  return mix(c4, c5, (x - 0.86) / 0.14);
+}
+
+// Diverging signed E_z palette: deep midnight -> cyan-white (+) / coral-amber (-)
+vec3 ezPalette(float v) {
+  vec3 bg = vec3(0.015, 0.026, 0.066);
+  float a = abs(v);
+  if (v >= 0.0) {
+    vec3 mid = vec3(0.055, 0.420, 0.760);
+    vec3 hi = vec3(0.220, 0.910, 1.000);
+    vec3 peak = vec3(0.945, 0.992, 1.000);
+    vec3 col = mix(bg, mid, smoothstep(0.0, 0.34, a));
+    col = mix(col, hi, smoothstep(0.24, 0.72, a));
+    col = mix(col, peak, smoothstep(0.68, 1.0, a));
+    return col;
+  } else {
+    vec3 mid = vec3(0.540, 0.120, 0.300);
+    vec3 hi = vec3(0.985, 0.420, 0.320);
+    vec3 peak = vec3(1.000, 0.880, 0.540);
+    vec3 col = mix(bg, mid, smoothstep(0.0, 0.34, a));
+    col = mix(col, hi, smoothstep(0.24, 0.72, a));
+    col = mix(col, peak, smoothstep(0.68, 1.0, a));
+    return col;
+  }
+}
+
+// Crisp anti-aliased arrow SDF inside a unit tile [-0.5, 0.5]^2 pointing along +x
+float arrowMask(vec2 q, float len, float pxSize) {
+  float halfL = len * 0.44;
+  // Shaft segment from -halfL to +halfL*0.65
+  vec2 sA = vec2(-halfL, 0.0);
+  vec2 sB = vec2(halfL * 0.65, 0.0);
+  vec2 pa = q - sA;
+  vec2 ba = sB - sA;
+  float h = clamp(dot(pa, ba) / max(1e-5, dot(ba, ba)), 0.0, 1.0);
+  float dShaft = length(pa - ba * h) - 0.048;
+
+  // Arrowhead chevron at +halfL
+  vec2 tip = vec2(halfL, 0.0);
+  vec2 w1 = vec2(halfL * 0.22, 0.17 * len);
+  vec2 w2 = vec2(halfL * 0.22, -0.17 * len);
+
+  vec2 p1 = q - tip;
+  vec2 b1 = w1 - tip;
+  float h1 = clamp(dot(p1, b1) / max(1e-5, dot(b1, b1)), 0.0, 1.0);
+  float dW1 = length(p1 - b1 * h1) - 0.048;
+
+  vec2 b2 = w2 - tip;
+  float h2 = clamp(dot(p1, b2) / max(1e-5, dot(b2, b2)), 0.0, 1.0);
+  float dW2 = length(p1 - b2 * h2) - 0.048;
+
+  float d = min(dShaft, min(dW1, dW2));
+  return 1.0 - smoothstep(-pxSize, pxSize, d);
+}
+
+void main() {
+  // Map screen UV strictly to the lossless PML-free active interior!
+  vec2 actSize = vec2(float(uGridSize.x) - 2.0 * uPmlW, float(uGridSize.y) - 2.0 * uPmlW);
+  vec2 cellPos = vec2(uPmlW) + vUv * (actSize - 1.0);
+
+  vec4 fld = fetchFieldBilinear(cellPos);
+  vec4 acc = fetchAccumBilinear(cellPos);
+  vec4 mat = fetchMatBilinear(cellPos);
+
+  float Ez = fld.r + fld.g;
+  float Iavg = acc.r;
+  vec2 Savg = acc.gb;
+
+  // Spatial gradient of material for crisp optical glass & PEC rims
+  vec4 matR = fetchMatBilinear(cellPos + vec2(0.8, 0.0));
+  vec4 matL = fetchMatBilinear(cellPos - vec2(0.8, 0.0));
+  vec4 matU = fetchMatBilinear(cellPos + vec2(0.0, 0.8));
+  vec4 matD = fetchMatBilinear(cellPos - vec2(0.0, 0.8));
+
+  float eps = 1.0 / max(0.06, mat.r);
+  float nIdx = sqrt(eps);
+  float pecMask = smoothstep(0.32, 0.68, mat.b);
+  float pecGrad = length(vec2(matR.b - matL.b, matU.b - matD.b));
+  float epsGrad = length(vec2(matR.r - matL.r, matU.r - matD.r));
+
+  vec3 col = vec3(0.015, 0.026, 0.066);
+
+  if (uVizMode == 0) {
+    // 1. E-Field (Signed E_z)
+    float sEz = tanh(Ez * uGain * 1.45);
+    col = ezPalette(sEz);
+    // Subtle energy glow underlay to elevate interference caustics
+    float glow = clamp(log2(1.0 + Iavg * 6.5) * 0.24, 0.0, 0.36);
+    col += vec3(0.04, 0.16, 0.28) * glow * (1.0 - abs(sEz) * 0.45);
+  } else if (uVizMode == 1) {
+    // 2. Time-Averaged Intensity <|E_z|^2>
+    float normI = clamp(log2(1.0 + Iavg * uGain * 15.0) / 3.75, 0.0, 1.0);
+    normI = pow(normI, 0.86);
+    col = infernoRamp(normI);
+    // Crisp micro-ripple highlight of instantaneous phase crests inside bright zones
+    float crest = smoothstep(0.18, 0.96, abs(tanh(Ez * uGain * 1.15)));
+    col += vec3(0.16, 0.12, 0.18) * crest * normI * 0.24;
+  } else if (uVizMode == 2) {
+    // 3. Poynting Power Flux |S| = |E x H| with animated directional chevrons
+    float Smag = length(Savg);
+    float normS = clamp(log2(1.0 + Smag * uGain * 22.0) / 3.65, 0.0, 1.0);
+    normS = pow(normS, 0.88);
+    // Deep abyssal teal -> emerald -> cyan -> bright solar white
+    vec3 p0 = vec3(0.014, 0.026, 0.058);
+    vec3 p1 = vec3(0.025, 0.240, 0.380);
+    vec3 p2 = vec3(0.080, 0.720, 0.680);
+    vec3 p3 = vec3(0.420, 0.970, 0.940);
+    vec3 p4 = vec3(1.000, 0.950, 0.740);
+    if (normS < 0.24) col = mix(p0, p1, normS / 0.24);
+    else if (normS < 0.54) col = mix(p1, p2, (normS - 0.24) / 0.30);
+    else if (normS < 0.82) col = mix(p2, p3, (normS - 0.54) / 0.28);
+    else col = mix(p3, p4, (normS - 0.82) / 0.18);
+
+    // Animated directional chevron flow modulation along S_hat
+    if (Smag > 1e-4) {
+      vec2 sHat = Savg / Smag;
+      vec2 sPerp = vec2(-sHat.y, sHat.x);
+      float along = dot(cellPos, sHat);
+      float across = dot(cellPos, sPerp);
+      float lane = abs(fract(across * 0.14) - 0.5);
+      float chev = sin((along - lane * 4.5) * 0.95 - uTime * 7.0);
+      float chevMask = smoothstep(0.18, 0.90, chev) * smoothstep(0.08, 0.35, normS);
+      col += vec3(0.28, 0.52, 0.54) * chevMask * 0.58;
+    }
+  } else {
+    // 4. Schlieren Phase Relief + Live Magnetic Field H-Quiver Vectors
+    vec4 fR = fetchFieldBilinear(cellPos + vec2(0.9, 0.0));
+    vec4 fL = fetchFieldBilinear(cellPos - vec2(0.9, 0.0));
+    vec4 fU = fetchFieldBilinear(cellPos + vec2(0.0, 0.9));
+    vec4 fD = fetchFieldBilinear(cellPos - vec2(0.0, 0.9));
+    float dEx = (fR.r + fR.g) - (fL.r + fL.g);
+    float dEy = (fU.r + fU.g) - (fD.r + fD.g);
+    float schlieren = tanh((dEx * 0.76 + dEy * 0.65) * uGain * 3.4);
+    float signedEz = tanh(Ez * uGain * 1.35);
+
+    vec3 baseCol = vec3(0.030, 0.044, 0.098);
+    vec3 lit = baseCol + vec3(0.28, 0.38, 0.56) * max(schlieren, 0.0)
+                      - vec3(0.025, 0.032, 0.068) * max(-schlieren, 0.0);
+    // Subtle phase tint
+    vec3 tint = (signedEz >= 0.0)
+      ? vec3(0.16, 0.72, 0.98)
+      : vec3(0.94, 0.40, 0.54);
+    col = mix(lit, tint, abs(signedEz) * 0.38);
+
+    // Live H-Field Quiver Lattice sampled at tile centers
+    float tilePx = 22.0;
+    vec2 fragPx = vUv * uViewport;
+    vec2 tileIdx = floor(fragPx / tilePx);
+    vec2 tileCenterUv = (tileIdx + 0.5) * tilePx / uViewport;
+    vec2 tileCell = vec2(uPmlW) + tileCenterUv * (actSize - 1.0);
+    vec4 tileMat = fetchMatBilinear(tileCell);
+
+    if (tileMat.b < 0.45) {
+      vec4 tf = fetchFieldBilinear(tileCell);
+      vec4 tfL = fetchFieldBilinear(tileCell - vec2(1.0, 0.0));
+      vec4 tfD = fetchFieldBilinear(tileCell - vec2(0.0, 1.0));
+      float Hx = 0.5 * (tf.b + tfD.b);
+      float Hy = 0.5 * (tf.a + tfL.a);
+      float Hmag = length(vec2(Hx, Hy));
+      float arrowVis = smoothstep(0.015, 0.24, Hmag * uGain);
+
+      if (arrowVis > 0.01) {
+        vec2 hDir = vec2(Hx, Hy) / max(1e-5, Hmag);
+        vec2 local = fract(fragPx / tilePx) - 0.5;
+        vec2 rotLocal = vec2(
+          local.x * hDir.x + local.y * hDir.y,
+          -local.x * hDir.y + local.y * hDir.x
+        );
+        float aLen = mix(0.48, 0.98, clamp(Hmag * uGain * 1.45, 0.0, 1.0));
+        float aMask = arrowMask(rotLocal, aLen, 1.5 / tilePx);
+        float tEz = tf.r + tf.g;
+        vec3 aCol = mix(
+          vec3(1.00, 0.78, 0.38),
+          vec3(0.55, 0.98, 1.00),
+          smoothstep(-0.25, 0.25, tEz)
+        );
+        col = mix(col, aCol, aMask * arrowVis * 0.94);
+      }
+    }
+  }
+
+  // ---- Subtle Laboratory Optical-Bench Coordinate Micro-Grid ----
+  vec2 gridUv = fract(vUv * vec2(24.0, 13.5));
+  float gLine = max(
+    smoothstep(0.982, 1.0, gridUv.x) + smoothstep(0.018, 0.0, gridUv.x),
+    smoothstep(0.982, 1.0, gridUv.y) + smoothstep(0.018, 0.0, gridUv.y)
+  );
+  col += vec3(0.18, 0.34, 0.54) * clamp(gLine, 0.0, 1.0) * 0.032;
+
+  // ---- Dielectric Material Rendering (Crystalline Glass / Silicon / Luneburg GRIN) ----
+  float dielecMask = smoothstep(1.03, 1.15, eps) * (1.0 - pecMask);
+  if (dielecMask > 0.005) {
+    float idxNorm = clamp((nIdx - 1.0) / 2.4, 0.0, 1.0);
+    vec3 glassTint = mix(vec3(0.18, 0.56, 0.88), vec3(0.46, 0.42, 0.96), idxNorm);
+    col = mix(col, col + glassTint * 0.16, dielecMask * 0.82);
+
+    // Crisp Fresnel dielectric boundary contour
+    float rim = smoothstep(0.015, 0.16, epsGrad);
+    col += mix(vec3(0.48, 0.88, 1.0), vec3(0.76, 0.74, 1.0), idxNorm) * rim * 0.52;
+
+    // Luneburg Lens: delicate concentric iso-index contour rings at n = 1.1, 1.2, 1.3, 1.38
+    if (uPreset == 1) {
+      float ringWave = abs(fract(nIdx * 10.0) - 0.5);
+      float isoRing = (1.0 - smoothstep(0.0, 0.065, ringWave)) * smoothstep(1.04, 1.08, nIdx);
+      col += vec3(0.38, 0.86, 1.0) * isoRing * 0.18;
+    }
+  }
+
+  // ---- Machined Brushed Titanium / Silver PEC Metallic Structures ----
+  if (pecMask > 0.01) {
+    float brush = 0.5 + 0.5 * sin((vUv.x * 160.0 + vUv.y * 120.0));
+    float sheen = 0.5 + 0.5 * sin(vUv.x * 8.0 - vUv.y * 6.0);
+    vec3 metalBase = mix(
+      vec3(0.24, 0.29, 0.37),
+      vec3(0.48, 0.56, 0.67),
+      sheen * 0.62 + brush * 0.18
+    );
+    // Subtle dark recessed interior with bright machined metallic bevel rim
+    float rim = smoothstep(0.08, 0.55, pecGrad);
+    vec3 metalCol = metalBase + vec3(0.44, 0.58, 0.72) * rim * 0.65;
+    col = mix(col, metalCol, pecMask * 0.95);
+  } else if (pecGrad > 0.08) {
+    // Crisp specular edge highlight right on the PEC boundary
+    col += vec3(0.62, 0.86, 1.0) * smoothstep(0.08, 0.65, pecGrad) * 0.32;
+  }
+
+  // Soft edge vignette for museum-grade contrast
+  vec2 vig = vUv * (1.0 - vUv);
+  float vigFactor = pow(clamp(vig.x * vig.y * 18.0, 0.0, 1.0), 0.16);
+  col *= mix(0.84, 1.0, vigFactor);
+
+  // Subtle filmic tone curve
+  col = col / (1.0 + col * 0.18);
+  fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`
+          );
+        }
+
+        function compileShader(type, src) {
+          const sh = gl.createShader(type);
+          gl.shaderSource(sh, src);
+          gl.compileShader(sh);
+          if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+            const log = gl.getShaderInfoLog(sh) || 'unknown shader error';
+            gl.deleteShader(sh);
+            throw new Error(log);
+          }
+          return sh;
+        }
+
+        function createProgram(vsSrc, fsSrc) {
+          const vs = compileShader(gl.VERTEX_SHADER, vsSrc);
+          const fs = compileShader(gl.FRAGMENT_SHADER, fsSrc);
+          const prog = gl.createProgram();
+          gl.attachShader(prog, vs);
+          gl.attachShader(prog, fs);
+          gl.linkProgram(prog);
+          gl.deleteShader(vs);
+          gl.deleteShader(fs);
+          if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+            const log = gl.getProgramInfoLog(prog) || 'link error';
+            gl.deleteProgram(prog);
+            throw new Error(log);
+          }
+          return prog;
+        }
+
+        function createFboTex(w, h, internalFormat, format, type) {
+          const tex = gl.createTexture();
+          gl.bindTexture(gl.TEXTURE_2D, tex);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          gl.texImage2D(
+            gl.TEXTURE_2D,
+            0,
+            internalFormat,
+            w,
+            h,
+            0,
+            format,
+            type,
+            null
+          );
+
+          const fbo = gl.createFramebuffer();
+          gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+          gl.framebufferTexture2D(
+            gl.FRAMEBUFFER,
+            gl.COLOR_ATTACHMENT0,
+            gl.TEXTURE_2D,
+            tex,
+            0
+          );
+          const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          gl.bindTexture(gl.TEXTURE_2D, null);
+          if (status !== gl.FRAMEBUFFER_COMPLETE) {
+            gl.deleteFramebuffer(fbo);
+            gl.deleteTexture(tex);
+            return null;
+          }
+          return {tex, fbo};
+        }
+
+        function destroyFbo(obj) {
+          if (!obj || !gl) return;
+          if (obj.fbo) gl.deleteFramebuffer(obj.fbo);
+          if (obj.tex) gl.deleteTexture(obj.tex);
+        }
+
+        function initWebGL2() {
+          try {
+            gl = glCanvas.getContext('webgl2', {
+              alpha: false,
+              antialias: false,
+              depth: false,
+              stencil: false,
+              preserveDrawingBuffer: false,
+              powerPreference: 'high-performance'
+            });
+          } catch (_) {
+            gl = null;
+          }
+          if (!gl) return false;
+
+          // Detect software renderer to tune grid & substep budget smoothly
+          try {
+            const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+            const ren = dbg
+              ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '')
+              : String(gl.getParameter(gl.RENDERER) || '');
+            if (/swiftshader|llvmpipe|software|mesa offscreen/i.test(ren)) {
+              state.isSoftwareGL = true;
+              state.substepsPerFrame = PREFERS_REDUCED ? 1 : 2;
+            }
+          } catch (_) {
+            // ignore
+          }
+
+          // Probe float/half-float color buffer renderability cascade
+          gl.getExtension('EXT_color_buffer_float');
+          gl.getExtension('EXT_color_buffer_half_float');
+
+          const candidates = [
+            {
+              internal: gl.RGBA16F,
+              type: gl.HALF_FLOAT,
+              label: 'F16',
+              encode8: false
+            },
+            {
+              internal: gl.RGBA32F,
+              type: gl.FLOAT,
+              label: 'F32',
+              encode8: false
+            },
+            {
+              internal: gl.RGBA8,
+              type: gl.UNSIGNED_BYTE,
+              label: 'U8',
+              encode8: true
+            }
+          ];
+
+          let chosen = null;
+          for (let i = 0; i < candidates.length; i++) {
+            const c = candidates[i];
+            const probe = createFboTex(8, 8, c.internal, gl.RGBA, c.type);
+            if (probe) {
+              destroyFbo(probe);
+              chosen = c;
+              break;
+            }
+          }
+          if (!chosen) return false;
+
+          glRes.internalFormat = chosen.internal;
+          glRes.texType = chosen.type;
+          glRes.encode8 = chosen.encode8;
+          state.precisionLabel = chosen.label;
+
+          try {
+            glRes.progH = createProgram(
+              QUAD_VS,
+              buildUpdateHFS(chosen.encode8)
+            );
+            glRes.progE = createProgram(
+              QUAD_VS,
+              buildUpdateEFS(chosen.encode8)
+            );
+            glRes.progAccum = createProgram(
+              QUAD_VS,
+              buildAccumFS(chosen.encode8)
+            );
+            glRes.progDisplay = createProgram(
+              QUAD_VS,
+              buildDisplayFS(chosen.encode8)
+            );
+          } catch (_) {
+            return false;
+          }
+
+          // Cache uniform locations
+          const loc = (p, names) => {
+            const out = {};
+            for (let i = 0; i < names.length; i++) {
+              out[names[i]] = gl.getUniformLocation(p, names[i]);
+            }
+            return out;
+          };
+
+          glRes.uH = loc(glRes.progH, [
+            'uField',
+            'uGridSize',
+            'uDt',
+            'uPmlW',
+            'uSigMax'
+          ]);
+          glRes.uE = loc(glRes.progE, [
+            'uField',
+            'uMat',
+            'uGridSize',
+            'uDt',
+            'uPmlW',
+            'uSigMax',
+            'uSrcType',
+            'uPhase',
+            'uK',
+            'uRamp',
+            'uSrcA',
+            'uSrcB',
+            'uDipoles',
+            'uDipoleCount',
+            'uImpulse'
+          ]);
+          glRes.uAccum = loc(glRes.progAccum, [
+            'uField',
+            'uPrevAccum',
+            'uGridSize',
+            'uAlpha'
+          ]);
+          glRes.uDisp = loc(glRes.progDisplay, [
+            'uField',
+            'uAccum',
+            'uMat',
+            'uGridSize',
+            'uViewport',
+            'uPmlW',
+            'uVizMode',
+            'uPreset',
+            'uTime',
+            'uGain'
+          ]);
+
+          glRes.vao = gl.createVertexArray();
+          glRes.ready = true;
+          state.engineMode = 'webgl2';
+          return true;
+        }
+
+        function allocateSimulationTextures() {
+          if (!glRes.ready) return;
+          destroyFbo(glRes.simA);
+          destroyFbo(glRes.simB);
+          destroyFbo(glRes.accumA);
+          destroyFbo(glRes.accumB);
+          if (glRes.matTex) gl.deleteTexture(glRes.matTex);
+
+          const w = grid.W;
+          const h = grid.H;
+          glRes.simA = createFboTex(
+            w,
+            h,
+            glRes.internalFormat,
+            gl.RGBA,
+            glRes.texType
+          );
+          glRes.simB = createFboTex(
+            w,
+            h,
+            glRes.internalFormat,
+            gl.RGBA,
+            glRes.texType
+          );
+          glRes.accumA = createFboTex(
+            w,
+            h,
+            glRes.internalFormat,
+            gl.RGBA,
+            glRes.texType
+          );
+          glRes.accumB = createFboTex(
+            w,
+            h,
+            glRes.internalFormat,
+            gl.RGBA,
+            glRes.texType
+          );
+
+          // Material texture: RGBA32F core WebGL2 with NEAREST filtering
+          glRes.matTex = gl.createTexture();
+          gl.bindTexture(gl.TEXTURE_2D, glRes.matTex);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          gl.texImage2D(
+            gl.TEXTURE_2D,
+            0,
+            gl.RGBA32F,
+            w,
+            h,
+            0,
+            gl.RGBA,
+            gl.FLOAT,
+            null
+          );
+          gl.bindTexture(gl.TEXTURE_2D, null);
+
+          if (!glRes.simA || !glRes.simB || !glRes.accumA || !glRes.accumB) {
+            glRes.ready = false;
+            state.engineMode = 'canvas2d';
+            return;
+          }
+          clearFieldFbos();
+        }
+
+        function uploadMaterials() {
+          if (!glRes.ready || !grid.matDirty || !grid.matData) return;
+          gl.bindTexture(gl.TEXTURE_2D, glRes.matTex);
+          gl.texSubImage2D(
+            gl.TEXTURE_2D,
+            0,
+            0,
+            0,
+            grid.W,
+            grid.H,
+            gl.RGBA,
+            gl.FLOAT,
+            grid.matData
+          );
+          gl.bindTexture(gl.TEXTURE_2D, null);
+          grid.matDirty = false;
+        }
+
+        function clearFieldFbos() {
+          if (!glRes.ready) return;
+          const zero = glRes.encode8 ? 0.5 : 0.0;
+          const clearF = (fbo, r, g, b, a) => {
+            gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+            gl.viewport(0, 0, grid.W, grid.H);
+            gl.clearColor(r, g, b, a);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+          };
+          clearF(glRes.simA.fbo, zero, zero, zero, zero);
+          clearF(glRes.simB.fbo, zero, zero, zero, zero);
+          clearF(glRes.accumA.fbo, 0.0, zero, zero, 0.0);
+          clearF(glRes.accumB.fbo, 0.0, zero, zero, 0.0);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          state.simStep = 0;
+          state.simPhase = 0;
+        }
+
+        // Flat scratch array for Sandbox dipole uniforms
+        const dipoleBuf = new Float32Array(8 * 4);
+
+        function stepFDTD(numSteps, updateAccumEvery) {
+          if (!glRes.ready) return;
+          if (grid.matDirty) uploadMaterials();
+
+          const lam = Math.max(6.0, activeLambda());
+          const kWave = TAU / lam;
+          const dPhase = kWave * COURANT;
+
+          gl.bindVertexArray(glRes.vao);
+          gl.viewport(0, 0, grid.W, grid.H);
+
+          // Precompute per-preset source uniforms
+          let srcType = 0;
+          let srcAx = 0;
+          let srcAy = 0;
+          let srcAz = 0;
+          let srcAw = 0;
+          let srcBx = 0;
+          let srcBy = 0;
+          let srcBz = 0;
+          let srcBw = 0;
+          let dipoleCount = 0;
+
+          if (state.preset === 'phased') {
+            srcType = 0;
+            const rad = state.phasedSteerDeg * DEG;
+            const sinTh = Math.sin(rad);
+            const cosTh = Math.cos(rad);
+            const ds = 2.0;
+            const normAmp =
+              0.46 /
+              Math.max(0.35, 2.0 * Math.abs(Math.sin(kWave * ds * cosTh)));
+            srcAx = PML_CELLS + grid.actW * 0.14;
+            srcAy = PML_CELLS + grid.actH * 0.5;
+            srcAz = state.phasedSpacing;
+            srcAw = sinTh;
+            srcBx = cosTh;
+            srcBy = ds;
+            srcBz = normAmp;
+          } else if (state.preset === 'luneburg') {
+            srcType = 1;
+            const g = getLuneburgGeom();
+            const ang = state.luneAngleDeg * DEG;
+            const dirX = Math.cos(ang);
+            const dirY = Math.sin(ang);
+            const launchDist = g.R * 1.56;
+            srcAx = g.cx - dirX * launchDist;
+            srcAy = g.cy - dirY * launchDist;
+            srcAz = dirX;
+            srcAw = dirY;
+            const ds = 2.0;
+            const normAmp =
+              0.42 / Math.max(0.35, 2.0 * Math.abs(Math.sin(kWave * ds)));
+            srcBx = g.R * 1.12;
+            srcBy = ds;
+            srcBz = normAmp;
+          } else if (state.preset === 'photonic') {
+            srcType = 2;
+            const g = getPhotonicGeom();
+            srcAx = g.srcX;
+            srcAy = g.srcY;
+            srcAz = 3.2;
+            srcAw = 0.78;
+          } else if (state.preset === 'waveguide') {
+            srcType = 3;
+            const g = getWaveguideGeom();
+            srcAx = g.srcX;
+            srcAy = g.busY;
+            srcAz = g.wgW;
+            srcAw = state.wgRatio > 1.98 ? 0.24 : 0.0;
+          } else if (state.preset === 'stealth') {
+            srcType = 4;
+            const g = getStealthGeom();
+            const ds = 2.0;
+            const normAmp =
+              0.44 / Math.max(0.35, 2.0 * Math.abs(Math.sin(kWave * ds)));
+            srcAx = g.srcX;
+            srcAy = g.cy;
+            srcAz = grid.actH * 0.24;
+            srcAw = ds;
+            srcBx = normAmp;
+          } else if (state.preset === 'sandbox') {
+            srcType = 5;
+            dipoleCount = Math.min(8, state.sandboxDipoles.length);
+            for (let i = 0; i < dipoleCount; i++) {
+              const dp = state.sandboxDipoles[i];
+              const gp = normToGrid(dp.x, dp.y);
+              dipoleBuf[i * 4] = gp.x;
+              dipoleBuf[i * 4 + 1] = gp.y;
+              dipoleBuf[i * 4 + 2] = dp.amp;
+              dipoleBuf[i * 4 + 3] = dp.phase;
+            }
+          }
+
+          for (let s = 0; s < numSteps; s++) {
+            state.simStep++;
+            state.simPhase = (state.simPhase + dPhase) % (TAU * 4096.0);
+            const ramp = Math.min(1.0, state.simStep / 24.0);
+
+            // Pulse modulation for Stealth RCS pulsed mode
+            let pulseEnv = 1.0;
+            if (state.preset === 'stealth' && state.rcsPulse) {
+              const cyc = state.simStep % 240;
+              const u = (cyc - 42.0) / 14.0;
+              pulseEnv = Math.exp(-0.5 * u * u) * 1.45;
+            }
+
+            // ---- Pass 1: Magnetic Curl Update (simA -> simB) ----
+            gl.bindFramebuffer(gl.FRAMEBUFFER, glRes.simB.fbo);
+            gl.useProgram(glRes.progH);
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, glRes.simA.tex);
+            gl.uniform1i(glRes.uH.uField, 0);
+            gl.uniform2i(glRes.uH.uGridSize, grid.W, grid.H);
+            gl.uniform1f(glRes.uH.uDt, COURANT);
+            gl.uniform1f(glRes.uH.uPmlW, PML_CELLS);
+            gl.uniform1f(glRes.uH.uSigMax, PML_SIGMA_MAX);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+            // ---- Pass 2: Electric Curl Update + Sources (simB -> simA) ----
+            gl.bindFramebuffer(gl.FRAMEBUFFER, glRes.simA.fbo);
+            gl.useProgram(glRes.progE);
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, glRes.simB.tex);
+            gl.activeTexture(gl.TEXTURE1);
+            gl.bindTexture(gl.TEXTURE_2D, glRes.matTex);
+            gl.uniform1i(glRes.uE.uField, 0);
+            gl.uniform1i(glRes.uE.uMat, 1);
+            gl.uniform2i(glRes.uE.uGridSize, grid.W, grid.H);
+            gl.uniform1f(glRes.uE.uDt, COURANT);
+            gl.uniform1f(glRes.uE.uPmlW, PML_CELLS);
+            gl.uniform1f(glRes.uE.uSigMax, PML_SIGMA_MAX);
+            gl.uniform1i(glRes.uE.uSrcType, srcType);
+            gl.uniform1f(glRes.uE.uPhase, state.simPhase);
+            gl.uniform1f(glRes.uE.uK, kWave);
+            gl.uniform1f(glRes.uE.uRamp, ramp);
+            gl.uniform4f(glRes.uE.uSrcA, srcAx, srcAy, srcAz, srcAw);
+            gl.uniform4f(
+              glRes.uE.uSrcB,
+              srcBx,
+              srcType === 4 ? pulseEnv : srcBy,
+              srcBz,
+              srcBw
+            );
+            if (srcType === 5) {
+              gl.uniform4fv(glRes.uE.uDipoles, dipoleBuf);
+              gl.uniform1i(glRes.uE.uDipoleCount, dipoleCount);
+            } else {
+              gl.uniform1i(glRes.uE.uDipoleCount, 0);
+            }
+            gl.uniform4f(
+              glRes.uE.uImpulse,
+              state.impulse.x,
+              state.impulse.y,
+              state.impulse.amp,
+              state.impulse.rad
+            );
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+            // Decay transient pointer impulse swiftly
+            state.impulse.amp *= 0.65;
+            if (Math.abs(state.impulse.amp) < 0.002) state.impulse.amp = 0;
+
+            // ---- Pass 3: Optional Intensity / Poynting EMA Accumulator ----
+            if (updateAccumEvery > 0 && s % updateAccumEvery === 0) {
+              updateAccumulator(0.055);
+            }
+          }
+
+          if (updateAccumEvery === 0) {
+            updateAccumulator(0.042);
+          }
+
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          gl.bindVertexArray(null);
+        }
+
+        function updateAccumulator(alpha) {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, glRes.accumB.fbo);
+          gl.useProgram(glRes.progAccum);
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, glRes.simA.tex);
+          gl.activeTexture(gl.TEXTURE1);
+          gl.bindTexture(gl.TEXTURE_2D, glRes.accumA.tex);
+          gl.uniform1i(glRes.uAccum.uField, 0);
+          gl.uniform1i(glRes.uAccum.uPrevAccum, 1);
+          gl.uniform2i(glRes.uAccum.uGridSize, grid.W, grid.H);
+          gl.uniform1f(glRes.uAccum.uAlpha, alpha);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+          // Swap accumA <-> accumB
+          const tmp = glRes.accumA;
+          glRes.accumA = glRes.accumB;
+          glRes.accumB = tmp;
+        }
+
+        function getDisplayGain() {
+          switch (state.preset) {
+            case 'phased':
+              return 1.35;
+            case 'luneburg':
+              return 1.55;
+            case 'photonic':
+              return 1.65;
+            case 'waveguide':
+              return 1.7;
+            case 'stealth':
+              return state.rcsPulse ? 1.55 : 1.38;
+            case 'sandbox':
+              return 1.55;
+            default:
+              return 1.4;
+          }
+        }
+
+        function renderDisplay() {
+          if (glRes.ready) {
+            gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+            gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+            gl.bindVertexArray(glRes.vao);
+            gl.useProgram(glRes.progDisplay);
+
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, glRes.simA.tex);
+            gl.activeTexture(gl.TEXTURE1);
+            gl.bindTexture(gl.TEXTURE_2D, glRes.accumA.tex);
+            gl.activeTexture(gl.TEXTURE2);
+            gl.bindTexture(gl.TEXTURE_2D, glRes.matTex);
+
+            const vizIdx = Math.max(0, VIZ_ORDER.indexOf(state.viz));
+            const presetIdx = [
+              'phased',
+              'luneburg',
+              'photonic',
+              'waveguide',
+              'stealth',
+              'sandbox'
+            ].indexOf(state.preset);
+
+            gl.uniform1i(glRes.uDisp.uField, 0);
+            gl.uniform1i(glRes.uDisp.uAccum, 1);
+            gl.uniform1i(glRes.uDisp.uMat, 2);
+            gl.uniform2i(glRes.uDisp.uGridSize, grid.W, grid.H);
+            gl.uniform2f(
+              glRes.uDisp.uViewport,
+              glCanvas.width,
+              glCanvas.height
+            );
+            gl.uniform1f(glRes.uDisp.uPmlW, PML_CELLS);
+            gl.uniform1i(glRes.uDisp.uVizMode, vizIdx);
+            gl.uniform1i(glRes.uDisp.uPreset, presetIdx);
+            gl.uniform1f(glRes.uDisp.uTime, state.wallTime);
+            gl.uniform1f(glRes.uDisp.uGain, getDisplayGain());
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            gl.bindVertexArray(null);
+          } else {
+            renderCanvas2DFallback();
+          }
+        }
+
+        // Clean Canvas2D analytical wave fallback if WebGL2 is unavailable
+        let fbCtx = null;
+        function renderCanvas2DFallback() {
+          if (!fbCtx) fbCtx = glCanvas.getContext('2d');
+          if (!fbCtx) return;
+          const w = glCanvas.width;
+          const h = glCanvas.height;
+          fbCtx.fillStyle = '#040814';
+          fbCtx.fillRect(0, 0, w, h);
+
+          const step = 8;
+          const k = TAU / Math.max(10, activeLambda() * 2.2);
+          const steer = state.phasedSteerDeg * DEG;
+          const x0 = w * 0.14;
+          const y0 = h * 0.5;
+          const sp = h * 0.036;
+
+          for (let py = 0; py < h; py += step) {
+            for (let px = 0; px < w; px += step) {
+              let sum = 0;
+              for (let m = 0; m < 8; m++) {
+                const idx = m - 3.5;
+                const r = Math.hypot(px - x0, py - (y0 + idx * sp)) + 8;
+                sum +=
+                  Math.sin(
+                    k * r -
+                      state.wallTime * 5.0 +
+                      idx * k * sp * Math.sin(steer)
+                  ) / Math.sqrt(r * 0.05);
+              }
+              const v = Math.tanh(sum * 0.42);
+              const a = Math.abs(v);
+              if (a > 0.06) {
+                fbCtx.fillStyle =
+                  v > 0
+                    ? `rgba(56,232,255,${(a * 0.85).toFixed(2)})`
+                    : `rgba(251,113,133,${(a * 0.85).toFixed(2)})`;
+                fbCtx.fillRect(px, py, step, step);
+              }
+            }
+          }
+        }
+
+        function getPresetWarmupSteps() {
+          const w = grid.actW;
+          switch (state.preset) {
+            case 'phased':
+              return Math.max(460, Math.round(w * 1.65));
+            case 'luneburg':
+              return Math.max(480, Math.round(w * 1.72));
+            case 'photonic':
+              return Math.max(760, Math.round(w * 2.65));
+            case 'waveguide':
+              return Math.max(820, Math.round(w * 2.8));
+            case 'stealth':
+              return Math.max(540, Math.round(w * 1.9));
+            case 'sandbox':
+              return Math.max(520, Math.round(w * 1.85));
+            default:
+              return 480;
+          }
+        }
+
+        function prewarmSimulation(steps) {
+          if (!glRes.ready) return;
+          clearFieldFbos();
+          uploadMaterials();
+          const warmup = steps || getPresetWarmupSteps();
+          const accumTail = Math.min(140, Math.floor(warmup * 0.35));
+          const transit = Math.max(60, warmup - accumTail);
+          // Propagate waves across full domain first, then build steady-state EMA intensity & Poynting flux
+          stepFDTD(transit, -1);
+          stepFDTD(accumTail, 2);
+        }
+
+        // ===================================================================
+        // 7. OVERLAY CANVAS (SUBTLE PHYSICAL MARKERS & ANNOTATIONS)
+        // ===================================================================
+        function gridToScreen(gx, gy) {
+          const nx = (gx - PML_CELLS) / Math.max(1, grid.actW - 1);
+          const ny = (gy - PML_CELLS) / Math.max(1, grid.actH - 1);
+          return {
+            x: nx * grid.vpW,
+            y: (1.0 - ny) * grid.vpH
+          };
+        }
+
+        function renderOverlay() {
+          const ctx = ovCtx;
+          const w = grid.vpW;
+          const h = grid.vpH;
+          ctx.clearRect(0, 0, w, h);
+
+          const uiVisible = state.wpMode === 'shown';
+          const alphaScale = uiVisible ? 1.0 : 0.35;
+
+          ctx.save();
+          if (state.preset === 'phased') {
+            const x0 = PML_CELLS + grid.actW * 0.14;
+            const y0 = PML_CELLS + grid.actH * 0.5;
+            const sp = state.phasedSpacing;
+
+            // Array backplane subtle bar
+            const topP = gridToScreen(x0, y0 + 5.8 * sp);
+            const botP = gridToScreen(x0, y0 - 5.8 * sp);
+            ctx.strokeStyle = `rgba(148, 214, 255, ${0.28 * alphaScale})`;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(topP.x - 6, topP.y);
+            ctx.lineTo(botP.x - 6, botP.y);
+            ctx.stroke();
+
+            // 12 dipole emitter nodes
+            for (let m = 0; m < 12; m++) {
+              const p = gridToScreen(x0, y0 + (m - 5.5) * sp);
+              ctx.fillStyle = `rgba(56, 232, 255, ${0.88 * alphaScale})`;
+              ctx.beginPath();
+              ctx.arc(p.x, p.y, 2.5, 0, TAU);
+              ctx.fill();
+            }
+
+            if (uiVisible) {
+              // Steered beam boresight guide ray
+              const origin = gridToScreen(x0, y0);
+              const rad = state.phasedSteerDeg * DEG;
+              const rayLen = w * 0.62;
+              ctx.save();
+              ctx.setLineDash([5, 6]);
+              ctx.strokeStyle = 'rgba(251, 191, 36, 0.36)';
+              ctx.lineWidth = 1.25;
+              ctx.beginPath();
+              ctx.moveTo(origin.x, origin.y);
+              ctx.lineTo(
+                origin.x + Math.cos(rad) * rayLen,
+                origin.y - Math.sin(rad) * rayLen
+              );
+              ctx.stroke();
+              ctx.restore();
+
+              if (state.phasedTargetOn) {
+                const tp = gridToScreen(
+                  PML_CELLS + state.phasedTargetX * (grid.actW - 1),
+                  PML_CELLS + state.phasedTargetY * (grid.actH - 1)
+                );
+                ctx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
+                ctx.lineWidth = 1.1;
+                ctx.beginPath();
+                ctx.arc(tp.x, tp.y, 22, 0, TAU);
+                ctx.stroke();
+                ctx.font = '600 9.5px ui-monospace, Menlo, monospace';
+                ctx.fillStyle = 'rgba(251, 191, 36, 0.78)';
+                ctx.fillText('TARGET (DRAG)', tp.x - 36, tp.y - 27);
+              }
+            }
+          } else if (state.preset === 'luneburg') {
+            const g = getLuneburgGeom();
+            const ang = state.luneAngleDeg * DEG;
+            const foc = gridToScreen(
+              g.cx + Math.cos(ang) * g.R,
+              g.cy + Math.sin(ang) * g.R
+            );
+            // Focal spot crosshair on exact opposite rim
+            ctx.strokeStyle = `rgba(251, 191, 36, ${0.72 * alphaScale})`;
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.arc(foc.x, foc.y, 9, 0, TAU);
+            ctx.moveTo(foc.x - 14, foc.y);
+            ctx.lineTo(foc.x - 5, foc.y);
+            ctx.moveTo(foc.x + 5, foc.y);
+            ctx.lineTo(foc.x + 14, foc.y);
+            ctx.moveTo(foc.x, foc.y - 14);
+            ctx.lineTo(foc.x, foc.y - 5);
+            ctx.moveTo(foc.x, foc.y + 5);
+            ctx.lineTo(foc.x, foc.y + 14);
+            ctx.stroke();
+
+            if (uiVisible) {
+              ctx.font = '600 9.5px ui-monospace, Menlo, monospace';
+              ctx.fillStyle = 'rgba(251, 191, 36, 0.85)';
+              ctx.fillText('RIM FOCUS', foc.x + 13, foc.y + 3);
+              const cen = gridToScreen(g.cx, g.cy);
+              ctx.fillStyle = 'rgba(182, 222, 255, 0.55)';
+              ctx.fillText('n(r)=√(2-r²/R²)', cen.x - 42, cen.y + 4);
+            }
+          } else if (state.preset === 'photonic' && uiVisible) {
+            const g = getPhotonicGeom();
+            const pIn = gridToScreen(g.srcX, g.srcY);
+            const pBend = gridToScreen(
+              g.startX + g.bendCol * g.a,
+              g.startY + g.bendRow * g.a
+            );
+            const pOut = gridToScreen(
+              g.startX + g.bendCol * g.a,
+              g.startY + (g.rows - 0.5) * g.a
+            );
+            ctx.fillStyle = 'rgba(56, 232, 255, 0.88)';
+            ctx.beginPath();
+            ctx.arc(pIn.x, pIn.y, 3.2, 0, TAU);
+            ctx.fill();
+
+            ctx.font = '600 9.5px ui-monospace, Menlo, monospace';
+            ctx.fillStyle = 'rgba(56, 232, 255, 0.78)';
+            ctx.fillText('90° DEFECT BEND', pBend.x + 10, pBend.y + 14);
+            ctx.fillStyle = 'rgba(52, 211, 153, 0.82)';
+            ctx.fillText('OUT PORT ↑', pOut.x - 28, Math.max(76, pOut.y - 10));
+          } else if (state.preset === 'waveguide' && uiVisible) {
+            const g = getWaveguideGeom();
+            const pIn = gridToScreen(g.srcX + 20, g.busY + g.wgW * 0.5 + 9);
+            const pRing = gridToScreen(g.ringCx, g.ringCy);
+            const pThru = gridToScreen(PML_CELLS + grid.actW - 44, g.busY - 12);
+            const pDrop = gridToScreen(
+              PML_CELLS + grid.actW - 44,
+              g.dropY + 14
+            );
+
+            ctx.font = '600 9.5px ui-monospace, Menlo, monospace';
+            ctx.fillStyle = 'rgba(182, 224, 255, 0.78)';
+            ctx.fillText('WR-90 PEC (TE₁₀)', pIn.x, pIn.y);
+            ctx.fillStyle = 'rgba(56, 232, 255, 0.82)';
+            ctx.fillText('WGM RING', pRing.x - 26, pRing.y + 3);
+            ctx.fillStyle = 'rgba(182, 224, 255, 0.65)';
+            ctx.fillText('THROUGH →', pThru.x - 24, pThru.y);
+            ctx.fillText('DROP →', pDrop.x - 10, pDrop.y);
+          } else if (state.preset === 'stealth' && uiVisible) {
+            const g = getStealthGeom();
+            const pSrc = gridToScreen(g.srcX, g.cy);
+            const pTar = gridToScreen(g.cx, g.cy);
+            ctx.save();
+            ctx.setLineDash([4, 6]);
+            ctx.strokeStyle = 'rgba(56, 232, 255, 0.28)';
+            ctx.beginPath();
+            ctx.moveTo(pSrc.x, pSrc.y);
+            ctx.lineTo(pTar.x, pTar.y);
+            ctx.stroke();
+            ctx.restore();
+
+            ctx.font = '600 9.5px ui-monospace, Menlo, monospace';
+            ctx.fillStyle = 'rgba(56, 232, 255, 0.75)';
+            ctx.fillText('RADAR TX/RX', pSrc.x - 32, pSrc.y - grid.vpH * 0.27);
+          } else if (state.preset === 'sandbox') {
+            for (let i = 0; i < state.sandboxDipoles.length; i++) {
+              const dp = state.sandboxDipoles[i];
+              const gp = normToGrid(dp.x, dp.y);
+              const sp = gridToScreen(gp.x, gp.y);
+              const pulse = 5.5 + 2.0 * Math.sin(state.wallTime * 7.0 + i);
+              ctx.strokeStyle = `rgba(56, 232, 255, ${0.75 * alphaScale})`;
+              ctx.lineWidth = 1.5;
+              ctx.beginPath();
+              ctx.arc(sp.x, sp.y, pulse, 0, TAU);
+              ctx.stroke();
+              ctx.fillStyle = `rgba(255, 255, 255, ${0.95 * alphaScale})`;
+              ctx.beginPath();
+              ctx.arc(sp.x, sp.y, 3.0, 0, TAU);
+              ctx.fill();
+            }
+
+            // Brush cursor preview when painting in Sandbox
+            if (
+              uiVisible &&
+              state.pointerHover &&
+              state.sandboxTool !== 'dipole'
+            ) {
+              const bx = state.pointerNx * w;
+              const by = (1.0 - state.pointerNy) * h;
+              const radPx = (5.0 / grid.actH) * h;
+              ctx.strokeStyle =
+                state.sandboxTool === 'erase'
+                  ? 'rgba(251, 113, 133, 0.78)'
+                  : state.sandboxTool === 'pec'
+                    ? 'rgba(210, 228, 248, 0.82)'
+                    : 'rgba(56, 232, 255, 0.82)';
+              ctx.lineWidth = 1.3;
+              ctx.beginPath();
+              ctx.arc(bx, by, Math.max(8, radPx), 0, TAU);
+              ctx.stroke();
+            }
+          }
+          ctx.restore();
+        }
+
+        // ===================================================================
+        // 8. LIVE ANALYTICAL TELEMETRY HUD & PLOTS (ZERO GPU STALLS!)
+        // ===================================================================
+        function setMetric(idx, label, value, accent) {
+          const el = metricEls[idx];
+          el.k.textContent = label;
+          el.v.textContent = value;
+          el.v.className = 'hud-v' + (accent ? ' ' + accent : '');
+        }
+
+        function setStatusPill(text, level) {
+          hudStatusPill.textContent = text;
+          hudStatusPill.className =
+            'hud-status-pill' + (level ? ' ' + level : '');
+        }
+
+        function updateTelemetry() {
+          const lam = activeLambda();
+          badgePill.textContent =
+            PRESET_LABELS[state.preset] + ' · ' + VIZ_LABELS[state.viz];
+
+          // Shared FDTD invariants
+          setMetric(1, 'Courant Sc', COURANT.toFixed(3) + ' OK', '');
+          setMetric(4, 'Berenger PML', PML_CELLS + 'Δ · -75dB', '');
+          setMetric(
+            5,
+            'Yee Grid',
+            grid.actW + '×' + grid.actH + ' ' + state.precisionLabel,
+            ''
+          );
+
+          if (state.preset === 'phased') {
+            const dOverL = state.phasedSpacing / lam;
+            const th0 = state.phasedSteerDeg;
+            const cosT = Math.max(0.25, Math.cos(th0 * DEG));
+            const hpbw = ((0.886 / (12 * dOverL * cosT)) * 180) / Math.PI;
+            const hasGrating =
+              dOverL * (1.0 + Math.abs(Math.sin(th0 * DEG))) >= 1.0;
+
+            setMetric(0, 'Wavelength λ', lam.toFixed(1) + ' Δx', 'accent-cyan');
+            setMetric(
+              2,
+              'Steer θ₀',
+              (th0 >= 0 ? '+' : '') + th0.toFixed(1) + '°',
+              'accent-amber'
+            );
+            setMetric(
+              3,
+              'HPBW · d/λ',
+              hpbw.toFixed(1) + '° · ' + dOverL.toFixed(2),
+              ''
+            );
+            setStatusPill(
+              hasGrating ? 'GRATING LOBE' : 'CLEAN BEAM',
+              hasGrating ? 'warn' : ''
+            );
+            plotTitleEl.textContent = 'Array Factor |AF(θ)|';
+            plotSubEl.textContent = '0 to -30 dB';
+          } else if (state.preset === 'luneburg') {
+            const g = getLuneburgGeom();
+            const diamLam = (2.0 * g.R) / lam;
+            const spotW = 0.51 * lam;
+            setMetric(0, 'Wavelength λ', lam.toFixed(1) + ' Δx', 'accent-cyan');
+            setMetric(
+              2,
+              'Incidence θ',
+              (state.luneAngleDeg >= 0 ? '+' : '') +
+                state.luneAngleDeg.toFixed(1) +
+                '°',
+              'accent-amber'
+            );
+            setMetric(
+              3,
+              '2R/λ · Spot',
+              diamLam.toFixed(1) + 'λ · ' + spotW.toFixed(1) + 'Δ',
+              ''
+            );
+            setStatusPill('GRIN FOCUSED', '');
+            plotTitleEl.textContent = 'GRIN Ray Focus n(r)';
+            plotSubEl.textContent = 'n: 1.00→1.41';
+          } else if (state.preset === 'photonic') {
+            const u = state.photonicU;
+            const inGap = u >= 0.286 && u <= 0.421;
+            setMetric(0, 'Norm a / λ', u.toFixed(3), 'accent-cyan');
+            setMetric(
+              2,
+              'Bandgap TM',
+              inGap ? 'GUIDED 90°' : u < 0.286 ? 'DIELECTRIC' : 'AIR BAND',
+              'accent-amber'
+            );
+            setMetric(3, 'Si Rods εr', '11.5 · r=0.2a', '');
+            setStatusPill(
+              inGap ? 'IN BANDGAP' : 'LEAKING',
+              inGap ? '' : 'alert'
+            );
+            plotTitleEl.textContent = 'TM Band Structure';
+            plotSubEl.textContent = 'Gap 0.29–0.42';
+          } else if (state.preset === 'waveguide') {
+            const ratio = state.wgRatio;
+            const lamC = 2.0 * state.wgWidth;
+            const cutoff = ratio < 1.0;
+            const multimode = ratio >= 2.0;
+            let guideStr = '';
+            if (cutoff) {
+              const alpha =
+                (Math.PI / state.wgWidth) *
+                Math.sqrt(Math.max(1e-4, 1 - ratio * ratio));
+              guideStr = 'δ=' + (1.0 / alpha).toFixed(1) + 'Δ';
+            } else {
+              const lamG = lam / Math.sqrt(1.0 - 1.0 / (ratio * ratio));
+              guideStr = 'λg=' + lamG.toFixed(1) + 'Δ';
+            }
+            setMetric(
+              0,
+              'Ratio f / fc',
+              ratio.toFixed(2) + ' fc',
+              'accent-cyan'
+            );
+            setMetric(
+              2,
+              cutoff ? 'Decay Len' : 'Guide λg',
+              guideStr,
+              'accent-amber'
+            );
+            setMetric(3, 'Cutoff λc', lamC.toFixed(0) + ' Δx · n=2', '');
+            setStatusPill(
+              cutoff ? 'CUTOFF EVAN.' : multimode ? 'TE₁₀+TE₂₀' : 'TE₁₀ + WGM',
+              cutoff ? 'alert' : multimode ? 'warn' : ''
+            );
+            plotTitleEl.textContent = 'WR-90 Dispersion ω(β)';
+            plotSubEl.textContent = 'fc = c / 2a';
+          } else if (state.preset === 'stealth') {
+            const names = {
+              stealth: 'F-117 Facet',
+              corner: '90° Corner',
+              cylinder: 'PEC Cylinder'
+            };
+            const monoRcs =
+              state.rcsType === 'stealth'
+                ? '-21.4 dBsm'
+                : state.rcsType === 'corner'
+                  ? '+12.8 dBsm'
+                  : '0.0 dBsm';
+            const specAng =
+              state.rcsType === 'stealth'
+                ? '±' +
+                  (62 + Math.abs(state.rcsAngleDeg) * 0.5).toFixed(0) +
+                  '°'
+                : state.rcsType === 'corner'
+                  ? '180° RETRO'
+                  : 'ISOTROPIC';
+
+            setMetric(0, 'Radar λ', lam.toFixed(1) + ' Δx', 'accent-cyan');
+            setMetric(2, 'Mono RCS', monoRcs, 'accent-amber');
+            setMetric(3, 'Scatter', specAng, '');
+            setStatusPill(
+              state.rcsType === 'stealth'
+                ? 'LOW RCS'
+                : state.rcsType === 'corner'
+                  ? 'HIGH RETRO'
+                  : 'BASELINE',
+              state.rcsType === 'corner'
+                ? 'alert'
+                : state.rcsType === 'cylinder'
+                  ? 'warn'
+                  : ''
+            );
+            plotTitleEl.textContent = 'Bistatic RCS Pattern';
+            plotSubEl.textContent = names[state.rcsType];
+          } else {
+            const toolNames = {
+              dipole: 'Dipole Emitter',
+              pec: 'PEC Metal',
+              glass: 'Glass n=1.6',
+              silicon: 'Silicon n=3.4',
+              erase: 'Eraser'
+            };
+            setMetric(0, 'Source λ', lam.toFixed(1) + ' Δx', 'accent-cyan');
+            setMetric(
+              2,
+              'Active Tool',
+              toolNames[state.sandboxTool],
+              'accent-amber'
+            );
+            setMetric(
+              3,
+              'Emitters',
+              state.sandboxDipoles.length + ' / 8 Active',
+              ''
+            );
+            setStatusPill('INTERACTIVE', '');
+            plotTitleEl.textContent = 'Yee (1966) Unit Cell';
+            plotSubEl.textContent = 'TMz Stagger';
+          }
+
+          if (!state.hudCollapsed && state.wpMode === 'shown') {
+            renderTelemetryPlot();
+          }
+        }
+
+        function renderTelemetryPlot() {
+          const ctx = plotCtx;
+          const W = plotCanvas.width;
+          const H = plotCanvas.height;
+          ctx.clearRect(0, 0, W, H);
+
+          // Dark scientific plot background
+          ctx.fillStyle = 'rgba(3, 8, 20, 0.72)';
+          ctx.fillRect(0, 0, W, H);
+
+          if (state.preset === 'phased') {
+            drawPhasedPolarPlot(ctx, W, H);
+          } else if (state.preset === 'luneburg') {
+            drawLuneburgPlot(ctx, W, H);
+          } else if (state.preset === 'photonic') {
+            drawPhotonicBandPlot(ctx, W, H);
+          } else if (state.preset === 'waveguide') {
+            drawWaveguideDispersionPlot(ctx, W, H);
+          } else if (state.preset === 'stealth') {
+            drawStealthRcsPlot(ctx, W, H);
+          } else {
+            drawYeeCellDiagram(ctx, W, H);
+          }
+        }
+
+        function drawPhasedPolarPlot(ctx, W, H) {
+          const cx = W * 0.24;
+          const cy = H * 0.5;
+          const R = Math.min(W * 0.68, H * 0.45);
+          const N = 12;
+          const dOverL = state.phasedSpacing / activeLambda();
+          const sinTh0 = Math.sin(state.phasedSteerDeg * DEG);
+
+          // Concentric dB semicircle rings (-30, -20, -10, 0 dB)
+          ctx.strokeStyle = 'rgba(142, 206, 255, 0.14)';
+          ctx.lineWidth = 1.2;
+          for (let i = 1; i <= 3; i++) {
+            ctx.beginPath();
+            ctx.arc(cx, cy, (R * i) / 3, -Math.PI * 0.5, Math.PI * 0.5);
+            ctx.stroke();
+          }
+          // Radial spokes (-60, -30, 0, +30, +60)
+          for (let deg = -60; deg <= 60; deg += 30) {
+            const rad = deg * DEG;
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(cx + Math.cos(rad) * R, cy - Math.sin(rad) * R);
+            ctx.stroke();
+          }
+          // Vertical array baseline
+          ctx.strokeStyle = 'rgba(142, 206, 255, 0.28)';
+          ctx.beginPath();
+          ctx.moveTo(cx, cy - R);
+          ctx.lineTo(cx, cy + R);
+          ctx.stroke();
+
+          // Steering target ray
+          const stRad = state.phasedSteerDeg * DEG;
+          ctx.save();
+          ctx.setLineDash([5, 5]);
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(
+            cx + Math.cos(stRad) * R * 1.03,
+            cy - Math.sin(stRad) * R * 1.03
+          );
+          ctx.stroke();
+          ctx.restore();
+
+          // Exact Analytical Array Factor |AF(theta)| in dB [-30..0]
+          ctx.beginPath();
+          const samples = 240;
+          for (let i = 0; i <= samples; i++) {
+            const th = -Math.PI * 0.5 + (i / samples) * Math.PI;
+            const psi = Math.PI * dOverL * (Math.sin(th) - sinTh0);
+            const den = Math.sin(psi);
+            const af =
+              Math.abs(den) < 1e-6
+                ? 1.0
+                : Math.abs(Math.sin(N * psi) / (N * den));
+            const db = Math.max(-30, 20 * Math.log10(Math.max(1e-5, af)));
+            const rNorm = (db + 30) / 30;
+            const px = cx + Math.cos(th) * rNorm * R;
+            const py = cy - Math.sin(th) * rNorm * R;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.fillStyle = 'rgba(56, 232, 255, 0.22)';
+          ctx.fill();
+          ctx.strokeStyle = '#38e8ff';
+          ctx.lineWidth = 2.4;
+          ctx.stroke();
+
+          // Grating lobe markers if present
+          for (let m = -2; m <= 2; m++) {
+            if (m === 0) continue;
+            const sg = sinTh0 + m / dOverL;
+            if (Math.abs(sg) <= 0.995) {
+              const gTh = Math.asin(sg);
+              const gx = cx + Math.cos(gTh) * R;
+              const gy = cy - Math.sin(gTh) * R;
+              ctx.fillStyle = '#fb7185';
+              ctx.beginPath();
+              ctx.arc(gx, gy, 5.5, 0, TAU);
+              ctx.fill();
+            }
+          }
+
+          // Labels
+          ctx.font = '600 16px ui-monospace, Menlo, monospace';
+          ctx.fillStyle = 'rgba(178, 206, 240, 0.72)';
+          ctx.fillText('0dB', cx + R + 6, cy + 5);
+          ctx.fillText('-10', cx + R * 0.67 - 16, cy + 20);
+          ctx.fillText('+90°', cx - 50, cy - R + 14);
+          ctx.fillText('-90°', cx - 50, cy + R - 4);
+        }
+
+        function drawLuneburgPlot(ctx, W, H) {
+          const cx = W * 0.5;
+          const cy = H * 0.5;
+          const R = Math.min(W * 0.26, H * 0.39);
+          const ang = state.luneAngleDeg * DEG;
+
+          // GRIN spherical radial gradient fill
+          const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, R);
+          grad.addColorStop(0, 'rgba(56, 232, 255, 0.42)');
+          grad.addColorStop(0.55, 'rgba(56, 172, 255, 0.20)');
+          grad.addColorStop(1, 'rgba(56, 172, 255, 0.04)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(cx, cy, R, 0, TAU);
+          ctx.fill();
+
+          ctx.strokeStyle = 'rgba(96, 224, 255, 0.65)';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          // Exact harmonic-oscillator GRIN ray trajectories inside n^2(r) = 2 - (r/R)^2
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(-ang);
+
+          const impacts = [-0.82, -0.55, -0.28, 0, 0.28, 0.55, 0.82];
+          for (let i = 0; i < impacts.length; i++) {
+            const b = impacts[i];
+            const xEntry = -R * Math.sqrt(1 - b * b);
+            const yEntry = R * b;
+
+            ctx.strokeStyle =
+              i === 3 ? 'rgba(251, 191, 36, 0.92)' : 'rgba(56, 232, 255, 0.72)';
+            ctx.lineWidth = i === 3 ? 2.2 : 1.5;
+            ctx.beginPath();
+            ctx.moveTo(-R * 1.75, yEntry);
+            ctx.lineTo(xEntry, yEntry);
+            const steps = 28;
+            for (let s = 1; s <= steps; s++) {
+              const t = (s / steps) * (Math.PI * 0.5);
+              const rx =
+                R * (-Math.sqrt(1 - b * b) * Math.cos(t) + Math.sin(t));
+              const ry = R * b * Math.cos(t);
+              ctx.lineTo(rx, ry);
+            }
+            ctx.stroke();
+          }
+
+          // Glowing focal spot on exact opposite rim (+R, 0)
+          ctx.fillStyle = '#fbbf24';
+          ctx.beginPath();
+          ctx.arc(R, 0, 5.5, 0, TAU);
+          ctx.fill();
+          ctx.restore();
+
+          ctx.font = '600 17px ui-monospace, Menlo, monospace';
+          ctx.fillStyle = 'rgba(182, 212, 245, 0.78)';
+          ctx.fillText('n=1.41', cx - 30, cy + R + 22);
+          ctx.fillStyle = '#fbbf24';
+          ctx.fillText('FOCUS', W - 76, 24);
+        }
+
+        function drawPhotonicBandPlot(ctx, W, H) {
+          const padL = 56;
+          const padR = 18;
+          const padT = 18;
+          const padB = 34;
+          const pw = W - padL - padR;
+          const ph = H - padT - padB;
+          const uMin = 0.0;
+          const uMax = 0.6;
+          const toY = (u) => padT + ph * (1 - (u - uMin) / (uMax - uMin));
+
+          // Shaded TM Photonic Bandgap [0.286, 0.421]
+          const yGapTop = toY(0.421);
+          const yGapBot = toY(0.286);
+          ctx.fillStyle = 'rgba(52, 211, 153, 0.16)';
+          ctx.fillRect(padL, yGapTop, pw, yGapBot - yGapTop);
+          ctx.strokeStyle = 'rgba(52, 211, 153, 0.42)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(padL, yGapTop);
+          ctx.lineTo(padL + pw, yGapTop);
+          ctx.moveTo(padL, yGapBot);
+          ctx.lineTo(padL + pw, yGapBot);
+          ctx.stroke();
+
+          // Vertical symmetry lines (Gamma, X, M, Gamma)
+          const kPts = [0, 0.333, 0.667, 1.0];
+          const kLbls = ['Γ', 'X', 'M', 'Γ'];
+          ctx.strokeStyle = 'rgba(148, 198, 255, 0.16)';
+          ctx.font = '600 18px ui-monospace, Menlo, monospace';
+          ctx.fillStyle = 'rgba(182, 210, 244, 0.78)';
+          for (let i = 0; i < kPts.length; i++) {
+            const x = padL + kPts[i] * pw;
+            ctx.beginPath();
+            ctx.moveTo(x, padT);
+            ctx.lineTo(x, padT + ph);
+            ctx.stroke();
+            ctx.fillText(kLbls[i], x - 6, H - 10);
+          }
+
+          // Representative Joannopoulos TM dispersion bands for eps=11.5, r=0.2a
+          const bands = [
+            // Band 1 (Dielectric band, peaks at M = 0.286)
+            [
+              [0.0, 0.0],
+              [0.16, 0.13],
+              [0.333, 0.228],
+              [0.5, 0.264],
+              [0.667, 0.286],
+              [0.83, 0.165],
+              [1.0, 0.0]
+            ],
+            // Band 2 (Air band, starts at X = 0.421)
+            [
+              [0.0, 0.455],
+              [0.17, 0.435],
+              [0.333, 0.421],
+              [0.5, 0.478],
+              [0.667, 0.515],
+              [0.83, 0.492],
+              [1.0, 0.455]
+            ],
+            // Band 3
+            [
+              [0.0, 0.565],
+              [0.17, 0.545],
+              [0.333, 0.538],
+              [0.5, 0.565],
+              [0.667, 0.58],
+              [0.83, 0.57],
+              [1.0, 0.565]
+            ]
+          ];
+
+          for (let b = 0; b < bands.length; b++) {
+            const pts = bands[b];
+            ctx.beginPath();
+            for (let i = 0; i < pts.length; i++) {
+              const x = padL + pts[i][0] * pw;
+              const y = toY(pts[i][1]);
+              if (i === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+            ctx.strokeStyle = b === 0 ? '#38e8ff' : '#818cf8';
+            ctx.lineWidth = 2.4;
+            ctx.stroke();
+          }
+
+          // Current operating frequency horizontal line
+          const u = state.photonicU;
+          const curY = toY(u);
+          const inGap = u >= 0.286 && u <= 0.421;
+          ctx.strokeStyle = inGap ? '#34d399' : '#fb7185';
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(padL, curY);
+          ctx.lineTo(padL + pw, curY);
+          ctx.stroke();
+
+          ctx.fillStyle = inGap ? '#34d399' : '#fb7185';
+          ctx.font = '700 17px ui-monospace, Menlo, monospace';
+          ctx.fillText('a/λ=' + u.toFixed(2), padL + 8, Math.max(30, curY - 7));
+
+          // Y-axis ticks
+          ctx.fillStyle = 'rgba(178, 206, 240, 0.68)';
+          ctx.font = '600 16px ui-monospace, Menlo, monospace';
+          ctx.fillText('0.5', 10, toY(0.5) + 5);
+          ctx.fillText('0.3', 10, toY(0.3) + 5);
+          ctx.fillText('0.1', 10, toY(0.1) + 5);
+        }
+
+        function drawWaveguideDispersionPlot(ctx, W, H) {
+          const padL = 54;
+          const padR = 16;
+          const padT = 16;
+          const padB = 34;
+          const pw = W - padL - padR;
+          const ph = H - padT - padB;
+          const fMax = 2.6;
+          const bMax = 2.5;
+          const toX = (b) => padL + (b / bMax) * pw;
+          const toY = (f) => padT + ph * (1 - f / fMax);
+
+          // Evanescent cutoff zone f < 1.0 fc
+          const yCut = toY(1.0);
+          ctx.fillStyle = 'rgba(251, 113, 133, 0.13)';
+          ctx.fillRect(padL, yCut, pw, padT + ph - yCut);
+
+          // Axes
+          ctx.strokeStyle = 'rgba(148, 198, 255, 0.24)';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(padL, padT);
+          ctx.lineTo(padL, padT + ph);
+          ctx.lineTo(padL + pw, padT + ph);
+          ctx.stroke();
+
+          // Light line f/fc = beta*a/pi
+          ctx.save();
+          ctx.setLineDash([5, 5]);
+          ctx.strokeStyle = 'rgba(178, 206, 240, 0.42)';
+          ctx.beginPath();
+          ctx.moveTo(toX(0), toY(0));
+          ctx.lineTo(toX(bMax), toY(bMax));
+          ctx.stroke();
+          ctx.restore();
+
+          // TE10 hyperbola: f/fc = sqrt(1 + b^2)
+          ctx.beginPath();
+          for (let i = 0; i <= 80; i++) {
+            const b = (i / 80) * bMax;
+            const f = Math.sqrt(1 + b * b);
+            if (f > fMax) break;
+            const x = toX(b);
+            const y = toY(f);
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.strokeStyle = '#38e8ff';
+          ctx.lineWidth = 2.6;
+          ctx.stroke();
+
+          // TE20 hyperbola: f/fc = sqrt(4 + b^2)
+          ctx.beginPath();
+          for (let i = 0; i <= 80; i++) {
+            const b = (i / 80) * bMax;
+            const f = Math.sqrt(4 + b * b);
+            if (f > fMax) break;
+            const x = toX(b);
+            const y = toY(f);
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.strokeStyle = 'rgba(129, 140, 248, 0.78)';
+          ctx.lineWidth = 2.0;
+          ctx.stroke();
+
+          // Operating frequency horizontal line + live point
+          const ratio = state.wgRatio;
+          const yOp = toY(ratio);
+          const cutoff = ratio < 1.0;
+          ctx.strokeStyle = cutoff
+            ? 'rgba(251, 113, 133, 0.75)'
+            : 'rgba(251, 191, 36, 0.75)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(padL, yOp);
+          ctx.lineTo(padL + pw, yOp);
+          ctx.stroke();
+
+          const bOp = cutoff ? 0 : Math.sqrt(ratio * ratio - 1);
+          const xOp = toX(Math.min(bMax, bOp));
+          ctx.fillStyle = cutoff ? '#fb7185' : '#fbbf24';
+          ctx.beginPath();
+          ctx.arc(xOp, yOp, 6.5, 0, TAU);
+          ctx.fill();
+
+          ctx.font = '600 16px ui-monospace, Menlo, monospace';
+          ctx.fillStyle = 'rgba(182, 210, 244, 0.78)';
+          ctx.fillText('2fc', 12, toY(2.0) + 5);
+          ctx.fillText('1fc', 12, toY(1.0) + 5);
+          ctx.fillText('βa/π', W - 56, H - 9);
+          ctx.fillStyle = '#38e8ff';
+          ctx.fillText('TE₁₀', toX(1.62), toY(1.86) - 8);
+          ctx.fillStyle = 'rgba(251, 113, 133, 0.85)';
+          ctx.fillText('EVANESCENT', padL + 10, padT + ph - 12);
+        }
+
+        function drawStealthRcsPlot(ctx, W, H) {
+          const cx = W * 0.52;
+          const cy = H * 0.5;
+          const R = Math.min(W * 0.4, H * 0.44);
+          const rot = state.rcsAngleDeg * DEG;
+
+          // Polar grid rings
+          ctx.strokeStyle = 'rgba(142, 206, 255, 0.14)';
+          ctx.lineWidth = 1.2;
+          for (let i = 1; i <= 3; i++) {
+            ctx.beginPath();
+            ctx.arc(cx, cy, (R * i) / 3, 0, TAU);
+            ctx.stroke();
+          }
+          ctx.beginPath();
+          ctx.moveTo(cx - R, cy);
+          ctx.lineTo(cx + R, cy);
+          ctx.moveTo(cx, cy - R);
+          ctx.lineTo(cx, cy + R);
+          ctx.stroke();
+
+          // Incident radar arrow from left (180 deg)
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.78)';
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          ctx.moveTo(cx - R - 34, cy);
+          ctx.lineTo(cx - R - 6, cy);
+          ctx.lineTo(cx - R - 14, cy - 6);
+          ctx.moveTo(cx - R - 6, cy);
+          ctx.lineTo(cx - R - 14, cy + 6);
+          ctx.stroke();
+
+          // Analytical Physical Optics Bistatic Scattering Pattern
+          ctx.beginPath();
+          const N = 240;
+          for (let i = 0; i <= N; i++) {
+            const th = (i / N) * TAU; // 0 = forward (+x), PI = backscatter (-x)
+            let amp = 0.25;
+            if (state.rcsType === 'stealth') {
+              // Strong narrow specular deflections away from radar + forward shadow lobe, tiny monostatic return at PI!
+              const spec1 = Math.PI - (2.0 * 31 * DEG - 2 * rot);
+              const spec2 = Math.PI + (2.0 * 31 * DEG + 2 * rot);
+              const d1 = Math.sin((th - spec1) * 0.5);
+              const d2 = Math.sin((th - spec2) * 0.5);
+              const dFwd = Math.sin(th * 0.5);
+              const l1 = Math.exp(-d1 * d1 * 68.0) * 0.92;
+              const l2 = Math.exp(-d2 * d2 * 68.0) * 0.92;
+              const lFwd = Math.exp(-dFwd * dFwd * 22.0) * 0.74;
+              amp = 0.08 + l1 + l2 + lFwd;
+            } else if (state.rcsType === 'corner') {
+              // Huge monostatic retroreflection peak straight back at th = PI!
+              const dBack = Math.sin((th - Math.PI) * 0.5);
+              const dFwd = Math.sin(th * 0.5);
+              const retro = Math.exp(-dBack * dBack * 26.0) * 1.0;
+              const shadow = Math.exp(-dFwd * dFwd * 16.0) * 0.65;
+              const side = 0.16 * Math.abs(Math.cos(4 * th));
+              amp = 0.12 + retro + shadow + side;
+            } else {
+              // Cylinder Mie baseline: broad omnidirectional backscatter + forward shadow
+              const dFwd = Math.sin(th * 0.5);
+              amp =
+                0.48 +
+                0.42 * Math.exp(-dFwd * dFwd * 12.0) +
+                0.06 * Math.cos(6 * th);
+            }
+            const r = clamp(amp, 0.06, 1.0) * R;
+            const px = cx + Math.cos(th) * r;
+            const py = cy - Math.sin(th) * r;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          const col =
+            state.rcsType === 'corner'
+              ? '#fb7185'
+              : state.rcsType === 'stealth'
+                ? '#34d399'
+                : '#38e8ff';
+          ctx.fillStyle =
+            state.rcsType === 'corner'
+              ? 'rgba(251, 113, 133, 0.24)'
+              : state.rcsType === 'stealth'
+                ? 'rgba(52, 211, 153, 0.22)'
+                : 'rgba(56, 232, 255, 0.22)';
+          ctx.fill();
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 2.4;
+          ctx.stroke();
+
+          ctx.font = '600 16px ui-monospace, Menlo, monospace';
+          ctx.fillStyle = 'rgba(251, 191, 36, 0.85)';
+          ctx.fillText('TX', 12, cy - 12);
+          ctx.fillStyle = 'rgba(178, 206, 240, 0.72)';
+          ctx.fillText('FWD', W - 46, cy - 10);
+        }
+
+        function drawYeeCellDiagram(ctx, W, H) {
+          const cx = W * 0.48;
+          const cy = H * 0.52;
+          const S = Math.min(W * 0.26, H * 0.34);
+
+          // Yee grid square
+          ctx.strokeStyle = 'rgba(148, 206, 255, 0.34)';
+          ctx.lineWidth = 1.8;
+          ctx.strokeRect(cx - S, cy - S, S * 2, S * 2);
+
+          // Dashed half-cell crosshairs
+          ctx.save();
+          ctx.setLineDash([4, 4]);
+          ctx.strokeStyle = 'rgba(148, 206, 255, 0.2)';
+          ctx.beginPath();
+          ctx.moveTo(cx - S * 1.35, cy);
+          ctx.lineTo(cx + S * 1.35, cy);
+          ctx.moveTo(cx, cy - S * 1.35);
+          ctx.lineTo(cx, cy + S * 1.35);
+          ctx.stroke();
+          ctx.restore();
+
+          // Ez(i, j) at center
+          ctx.fillStyle = '#38e8ff';
+          ctx.beginPath();
+          ctx.arc(cx, cy, 8, 0, TAU);
+          ctx.fill();
+
+          // Hx(i, j±1/2) on top & bottom edges
+          ctx.fillStyle = '#fbbf24';
+          ctx.beginPath();
+          ctx.arc(cx, cy - S, 6, 0, TAU);
+          ctx.arc(cx, cy + S, 6, 0, TAU);
+          ctx.fill();
+
+          // Hy(i±1/2, j) on left & right edges
+          ctx.fillStyle = '#fb7185';
+          ctx.beginPath();
+          ctx.arc(cx - S, cy, 6, 0, TAU);
+          ctx.arc(cx + S, cy, 6, 0, TAU);
+          ctx.fill();
+
+          ctx.font = '700 17px ui-monospace, Menlo, monospace';
+          ctx.fillStyle = '#38e8ff';
+          ctx.fillText('Ez(i,j)', cx + 13, cy - 8);
+          ctx.fillStyle = '#fbbf24';
+          ctx.fillText('Hx(i,j+½)', cx + 12, cy - S - 6);
+          ctx.fillStyle = '#fb7185';
+          ctx.fillText('Hy(i+½,j)', cx + S + 10, cy + 6);
+          ctx.fillStyle = 'rgba(178, 206, 240, 0.72)';
+          ctx.font = '600 15px ui-monospace, Menlo, monospace';
+          ctx.fillText('Click/drag canvas to sculpt', 14, H - 10);
+        }
+
+        // ===================================================================
+        // 9. OPT-IN RF HETERODYNE AUDIO (MUTED BY DEFAULT)
+        // ===================================================================
+        const audio = {
+          ctx: null,
+          osc1: null,
+          osc2: null,
+          filter: null,
+          panner: null,
+          gain: null
+        };
+
+        function initAudio() {
+          if (audio.ctx) return true;
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return false;
+          try {
+            const ac = new AC();
+            const osc1 = ac.createOscillator();
+            const osc2 = ac.createOscillator();
+            const filter = ac.createBiquadFilter();
+            const gain = ac.createGain();
+            const panner = ac.createStereoPanner
+              ? ac.createStereoPanner()
+              : null;
+
+            osc1.type = 'sine';
+            osc2.type = 'triangle';
+            osc1.frequency.value = 260;
+            osc2.frequency.value = 390;
+
+            filter.type = 'lowpass';
+            filter.frequency.value = 620;
+            filter.Q.value = 1.6;
+
+            gain.gain.value = 0.0001;
+
+            osc1.connect(filter);
+            osc2.connect(filter);
+            if (panner) {
+              filter.connect(panner);
+              panner.connect(gain);
+            } else {
+              filter.connect(gain);
+            }
+            gain.connect(ac.destination);
+
+            osc1.start();
+            osc2.start();
+
+            audio.ctx = ac;
+            audio.osc1 = osc1;
+            audio.osc2 = osc2;
+            audio.filter = filter;
+            audio.panner = panner;
+            audio.gain = gain;
+            return true;
+          } catch (_) {
+            return false;
+          }
+        }
+
+        function updateAudio() {
+          if (!audio.ctx || !audio.gain) return;
+          const now = audio.ctx.currentTime;
+          if (!state.audioOn || state.paused || document.hidden) {
+            audio.gain.gain.setTargetAtTime(0.0001, now, 0.06);
+            return;
+          }
+          if (audio.ctx.state === 'suspended') {
+            audio.ctx.resume().catch(() => {});
+          }
+
+          const lam = activeLambda();
+          const normFreq = clamp((28.0 - lam) / 20.0, 0.05, 1.0);
+          const baseHz = 175 + normFreq * 310;
+          let targetGain = 0.042;
+          let pan = 0.0;
+          let cutoff = 560 + normFreq * 480;
+
+          if (state.preset === 'phased') {
+            pan = clamp(state.phasedSteerDeg / 55.0, -0.75, 0.75);
+          } else if (state.preset === 'luneburg') {
+            pan = clamp(state.luneAngleDeg / 55.0, -0.65, 0.65);
+          } else if (state.preset === 'waveguide' && state.wgRatio < 1.0) {
+            // Audible waveguide cutoff attenuation!
+            targetGain = 0.012;
+            cutoff = 240;
+          } else if (state.preset === 'photonic') {
+            const inGap = state.photonicU >= 0.286 && state.photonicU <= 0.421;
+            cutoff = inGap ? 880 : 380;
+          }
+
+          audio.osc1.frequency.setTargetAtTime(baseHz, now, 0.08);
+          audio.osc2.frequency.setTargetAtTime(baseHz * 1.498, now, 0.08);
+          audio.filter.frequency.setTargetAtTime(cutoff, now, 0.09);
+          if (audio.panner) {
+            audio.panner.pan.setTargetAtTime(pan, now, 0.08);
+          }
+          audio.gain.gain.setTargetAtTime(targetGain, now, 0.08);
+        }
+
+        function toggleAudio() {
+          if (!state.audioOn) {
+            if (!initAudio()) {
+              showToast('Web Audio unavailable');
+              return;
+            }
+            state.audioOn = true;
+          } else {
+            state.audioOn = false;
+          }
+          btnAudio.textContent = state.audioOn ? 'Audio: On' : 'Audio: Off';
+          btnAudio.classList.toggle('on', state.audioOn);
+          updateAudio();
+        }
+
+        // ===================================================================
+        // 10. UI SYNCHRONIZATION & CONTROLS
+        // ===================================================================
+        function syncFreqSliderToPreset() {
+          let t = 0.5;
+          if (state.preset === 'phased') {
+            freqLabelEl.textContent = 'Freq (d/λ)';
+            const dOverL = state.phasedSpacing / state.phasedLambda;
+            t = (dOverL - 0.32) / (0.88 - 0.32);
+            freqValEl.textContent = dOverL.toFixed(2) + ' d/λ';
+          } else if (state.preset === 'luneburg') {
+            freqLabelEl.textContent = 'Freq (λ)';
+            t = (22.0 - state.luneLambda) / (22.0 - 8.5);
+            freqValEl.textContent = state.luneLambda.toFixed(1) + 'Δ';
+          } else if (state.preset === 'photonic') {
+            freqLabelEl.textContent = 'Norm a/λ';
+            t = (state.photonicU - 0.2) / (0.52 - 0.2);
+            freqValEl.textContent = state.photonicU.toFixed(3);
+          } else if (state.preset === 'waveguide') {
+            freqLabelEl.textContent = 'Freq f/fc';
+            t = (state.wgRatio - 0.65) / (2.4 - 0.65);
+            freqValEl.textContent = state.wgRatio.toFixed(2) + 'fc';
+          } else if (state.preset === 'stealth') {
+            freqLabelEl.textContent = 'Radar λ';
+            t = (22.0 - state.rcsLambda) / (22.0 - 9.0);
+            freqValEl.textContent = state.rcsLambda.toFixed(1) + 'Δ';
+          } else {
+            freqLabelEl.textContent = 'Source λ';
+            t = (24.0 - state.sandboxLambda) / (24.0 - 8.5);
+            freqValEl.textContent = state.sandboxLambda.toFixed(1) + 'Δ';
+          }
+          freqSlider.value = clamp(t, 0, 1).toFixed(3);
+        }
+
+        function applyFreqSlider(t) {
+          t = clamp(t, 0, 1);
+          if (state.preset === 'phased') {
+            const dOverL = 0.32 + t * (0.88 - 0.32);
+            state.phasedLambda = state.phasedSpacing / dOverL;
+          } else if (state.preset === 'luneburg') {
+            state.luneLambda = 22.0 - t * (22.0 - 8.5);
+          } else if (state.preset === 'photonic') {
+            state.photonicU = 0.2 + t * (0.52 - 0.2);
+            updateBandJumpHighlight();
+          } else if (state.preset === 'waveguide') {
+            state.wgRatio = 0.65 + t * (2.4 - 0.65);
+            updateWgJumpHighlight();
+          } else if (state.preset === 'stealth') {
+            state.rcsLambda = 22.0 - t * (22.0 - 9.0);
+          } else {
+            state.sandboxLambda = 24.0 - t * (24.0 - 8.5);
+          }
+          syncFreqSliderToPreset();
+          updateTelemetry();
+        }
+
+        function updateBandJumpHighlight() {
+          for (let i = 0; i < pbandBtns.length; i++) {
+            const v = parseFloat(pbandBtns[i].dataset.pband);
+            pbandBtns[i].classList.toggle(
+              'active',
+              Math.abs(state.photonicU - v) < 0.025
+            );
+          }
+        }
+
+        function updateWgJumpHighlight() {
+          for (let i = 0; i < wgfBtns.length; i++) {
+            const v = parseFloat(wgfBtns[i].dataset.wgf);
+            wgfBtns[i].classList.toggle(
+              'active',
+              Math.abs(state.wgRatio - v) < 0.06
+            );
+          }
+        }
+
+        function switchPreset(preset, skipPrewarm) {
+          if (!PRESET_LABELS[preset]) return;
+          state.preset = preset;
+          for (let i = 0; i < presetBtns.length; i++) {
+            presetBtns[i].classList.toggle(
+              'active',
+              presetBtns[i].dataset.preset === preset
+            );
+          }
+          const keys = Object.keys(ctrlGroups);
+          for (let i = 0; i < keys.length; i++) {
+            ctrlGroups[keys[i]].classList.toggle('hidden', keys[i] !== preset);
+          }
+          syncFreqSliderToPreset();
+          buildPresetMaterials(false);
+          if (!skipPrewarm) {
+            prewarmSimulation();
+          }
+          updateTelemetry();
+          renderDisplay();
+          renderOverlay();
+        }
+
+        function switchViz(viz) {
+          if (!VIZ_LABELS[viz]) return;
+          state.viz = viz;
+          for (let i = 0; i < vizBtns.length; i++) {
+            vizBtns[i].classList.toggle(
+              'active',
+              vizBtns[i].dataset.viz === viz
+            );
+          }
+          updateTelemetry();
+          renderDisplay();
+          renderOverlay();
+        }
+
+        function togglePause(force) {
+          state.paused = typeof force === 'boolean' ? force : !state.paused;
+          btnPause.textContent = state.paused ? '▶' : '⏸';
+          btnPause.classList.toggle('paused', state.paused);
+          hudDot.style.background = state.paused ? '#fbbf24' : '#38e8ff';
+          updateAudio();
+        }
+
+        // Bind dock & sub-bar controls
+        for (let i = 0; i < presetBtns.length; i++) {
+          presetBtns[i].addEventListener('click', () => {
+            switchPreset(presetBtns[i].dataset.preset, false);
+          });
+        }
+        for (let i = 0; i < vizBtns.length; i++) {
+          vizBtns[i].addEventListener('click', () => {
+            switchViz(vizBtns[i].dataset.viz);
+          });
+        }
+
+        freqSlider.addEventListener('input', () => {
+          applyFreqSlider(parseFloat(freqSlider.value));
+        });
+
+        steerSlider.addEventListener('input', () => {
+          state.phasedSweep = false;
+          btnSweep.classList.remove('active');
+          state.phasedSteerDeg = parseFloat(steerSlider.value);
+          steerValEl.textContent =
+            (state.phasedSteerDeg >= 0 ? '+' : '') +
+            state.phasedSteerDeg.toFixed(1) +
+            '°';
+          updateTelemetry();
+        });
+
+        btnSweep.addEventListener('click', () => {
+          state.phasedSweep = !state.phasedSweep;
+          btnSweep.classList.toggle('active', state.phasedSweep);
+        });
+
+        btnTarget.addEventListener('click', () => {
+          state.phasedTargetOn = !state.phasedTargetOn;
+          btnTarget.classList.toggle('active', state.phasedTargetOn);
+          buildPresetMaterials(false);
+        });
+
+        luneAngleSlider.addEventListener('input', () => {
+          state.luneSweep = false;
+          btnLuneSweep.classList.remove('active');
+          state.luneAngleDeg = parseFloat(luneAngleSlider.value);
+          luneAngleValEl.textContent =
+            (state.luneAngleDeg >= 0 ? '+' : '') +
+            state.luneAngleDeg.toFixed(1) +
+            '°';
+          updateTelemetry();
+        });
+
+        btnLuneSweep.addEventListener('click', () => {
+          state.luneSweep = !state.luneSweep;
+          btnLuneSweep.classList.toggle('active', state.luneSweep);
+        });
+
+        for (let i = 0; i < pbandBtns.length; i++) {
+          pbandBtns[i].addEventListener('click', () => {
+            state.photonicU = parseFloat(pbandBtns[i].dataset.pband);
+            syncFreqSliderToPreset();
+            updateBandJumpHighlight();
+            updateTelemetry();
+          });
+        }
+
+        for (let i = 0; i < wgfBtns.length; i++) {
+          wgfBtns[i].addEventListener('click', () => {
+            state.wgRatio = parseFloat(wgfBtns[i].dataset.wgf);
+            syncFreqSliderToPreset();
+            updateWgJumpHighlight();
+            updateTelemetry();
+          });
+        }
+
+        for (let i = 0; i < rcsBtns.length; i++) {
+          rcsBtns[i].addEventListener('click', () => {
+            state.rcsType = rcsBtns[i].dataset.rcs;
+            for (let j = 0; j < rcsBtns.length; j++) {
+              rcsBtns[j].classList.toggle('active', rcsBtns[j] === rcsBtns[i]);
+            }
+            buildPresetMaterials(false);
+            prewarmSimulation();
+            updateTelemetry();
+            renderDisplay();
+            renderOverlay();
+          });
+        }
+
+        rcsAngleSlider.addEventListener('input', () => {
+          state.rcsAngleDeg = parseFloat(rcsAngleSlider.value);
+          rcsAngleValEl.textContent = state.rcsAngleDeg.toFixed(0) + '°';
+          buildPresetMaterials(false);
+          updateTelemetry();
+        });
+
+        btnRcsPulse.addEventListener('click', () => {
+          state.rcsPulse = !state.rcsPulse;
+          btnRcsPulse.classList.toggle('active', state.rcsPulse);
+          clearFieldFbos();
+        });
+
+        for (let i = 0; i < toolBtns.length; i++) {
+          toolBtns[i].addEventListener('click', () => {
+            state.sandboxTool = toolBtns[i].dataset.tool;
+            for (let j = 0; j < toolBtns.length; j++) {
+              toolBtns[j].classList.toggle(
+                'active',
+                toolBtns[j] === toolBtns[i]
+              );
+            }
+            updateTelemetry();
+          });
+        }
+
+        btnStampSlit.addEventListener('click', () => {
+          stampSandboxDoubleSlit(grid.matData);
+          grid.matDirty = true;
+          prewarmSimulation();
+          updateTelemetry();
+          renderDisplay();
+          renderOverlay();
+        });
+        btnStampDish.addEventListener('click', () => {
+          stampSandboxDish(grid.matData);
+          grid.matDirty = true;
+          prewarmSimulation();
+          updateTelemetry();
+          renderDisplay();
+          renderOverlay();
+        });
+        btnClearMat.addEventListener('click', () => {
+          clearMatBuffer(grid.matData);
+          grid.matDirty = true;
+          state.sandboxDipoles = [{x: 0.3, y: 0.5, amp: 1.0, phase: 0.0}];
+          clearFieldFbos();
+          updateTelemetry();
+        });
+
+        btnPause.addEventListener('click', () => togglePause());
+        btnClear.addEventListener('click', () => {
+          clearFieldFbos();
+          showToast('Fields cleared (t = 0)');
+        });
+        btnAudio.addEventListener('click', toggleAudio);
+        btnHide.addEventListener('click', () => setWpMode('bare'));
+
+        btnHudCollapse.addEventListener('click', () => {
+          state.hudCollapsed = !state.hudCollapsed;
+          telemetryHud.classList.toggle('collapsed', state.hudCollapsed);
+          btnHudCollapse.textContent = state.hudCollapsed ? '+' : '–';
+          savePref('hud_collapsed', state.hudCollapsed ? '1' : '0');
+          if (!state.hudCollapsed) updateTelemetry();
+        });
+
+        btnSnap.addEventListener('click', () => {
+          try {
+            // Render a fresh frame immediately before capture since preserveDrawingBuffer is false
+            renderDisplay();
+            renderOverlay();
+            const out = document.createElement('canvas');
+            out.width = glCanvas.width;
+            out.height = glCanvas.height;
+            const octx = out.getContext('2d');
+            octx.drawImage(glCanvas, 0, 0);
+            octx.drawImage(ovCanvas, 0, 0, out.width, out.height);
+            const url = out.toDataURL('image/png');
+            const a = document.createElement('a');
+            a.href = url;
+            a.download =
+              'maxwell-fdtd-' +
+              state.preset +
+              '-' +
+              new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') +
+              '.png';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            showToast('PNG snapshot saved');
+          } catch (_) {
+            showToast('Snapshot failed');
+          }
+        });
+
+        // ===================================================================
+        // 11. INTERACTIVE CANVAS POINTER CONTROLS
+        // ===================================================================
+        function getNormFromEvent(e) {
+          const rect = glCanvas.getBoundingClientRect();
+          const nx = clamp(
+            (e.clientX - rect.left) / Math.max(1, rect.width),
+            0,
+            1
+          );
+          const ny = clamp(
+            1.0 - (e.clientY - rect.top) / Math.max(1, rect.height),
+            0,
+            1
+          );
+          return {nx, ny};
+        }
+
+        function paintSandboxAt(nx, ny, prevNx, prevNy) {
+          const p0 = normToGrid(prevNx, prevNy);
+          const p1 = normToGrid(nx, ny);
+          const rad = clamp(grid.actH * 0.025, 3.8, 6.2);
+          const tool = state.sandboxTool;
+          if (tool === 'pec') {
+            stampSegment(
+              grid.matData,
+              p0.x,
+              p0.y,
+              p1.x,
+              p1.y,
+              rad * 0.8,
+              1.0,
+              1.0,
+              1.0
+            );
+          } else if (tool === 'glass') {
+            stampSegment(
+              grid.matData,
+              p0.x,
+              p0.y,
+              p1.x,
+              p1.y,
+              rad * 1.15,
+              2.56,
+              0.0,
+              0.5
+            );
+          } else if (tool === 'silicon') {
+            stampSegment(
+              grid.matData,
+              p0.x,
+              p0.y,
+              p1.x,
+              p1.y,
+              rad * 0.95,
+              11.5,
+              0.0,
+              0.92
+            );
+          } else if (tool === 'erase') {
+            stampSegment(
+              grid.matData,
+              p0.x,
+              p0.y,
+              p1.x,
+              p1.y,
+              rad * 1.4,
+              1.0,
+              0.0,
+              0.0
+            );
+          }
+          grid.matDirty = true;
+        }
+
+        function handleCanvasPointer(
+          nx,
+          ny,
+          isStart,
+          prevNx,
+          prevNy,
+          shiftKey
+        ) {
+          if (state.preset === 'phased') {
+            if (isStart && state.phasedTargetOn) {
+              const distT = Math.hypot(
+                nx - state.phasedTargetX,
+                (ny - state.phasedTargetY) * (grid.vpH / Math.max(1, grid.vpW))
+              );
+              if (distT < 0.06) {
+                state.draggingTarget = true;
+              }
+            }
+            if (state.draggingTarget) {
+              state.phasedTargetX = clamp(nx, 0.3, 0.92);
+              state.phasedTargetY = clamp(ny, 0.14, 0.86);
+              buildPresetMaterials(false);
+            } else {
+              const x0 = 0.14;
+              const y0 = 0.5;
+              const dx = Math.max(0.05, nx - x0) * grid.actW;
+              const dy = (ny - y0) * grid.actH;
+              const deg = clamp(Math.atan2(dy, dx) / DEG, -50, 50);
+              state.phasedSweep = false;
+              btnSweep.classList.remove('active');
+              state.phasedSteerDeg = deg;
+              steerSlider.value = deg.toFixed(1);
+              steerValEl.textContent =
+                (deg >= 0 ? '+' : '') + deg.toFixed(1) + '°';
+              updateTelemetry();
+            }
+          } else if (state.preset === 'luneburg') {
+            const g = getLuneburgGeom();
+            const gp = normToGrid(nx, ny);
+            // Aim incidence direction from pointer toward lens center (or vice versa)
+            let ang = Math.atan2(g.cy - gp.y, g.cx - gp.x) / DEG;
+            if (gp.x > g.cx) {
+              ang = Math.atan2(gp.y - g.cy, gp.x - g.cx) / DEG;
+            }
+            ang = clamp(ang, -50, 50);
+            state.luneSweep = false;
+            btnLuneSweep.classList.remove('active');
+            state.luneAngleDeg = ang;
+            luneAngleSlider.value = ang.toFixed(1);
+            luneAngleValEl.textContent =
+              (ang >= 0 ? '+' : '') + ang.toFixed(1) + '°';
+            updateTelemetry();
+          } else if (state.preset === 'sandbox') {
+            if (state.sandboxTool === 'dipole') {
+              if (isStart) {
+                // Check if clicking near an existing dipole
+                let nearest = -1;
+                let bestD = 0.055;
+                for (let i = 0; i < state.sandboxDipoles.length; i++) {
+                  const d = Math.hypot(
+                    nx - state.sandboxDipoles[i].x,
+                    ny - state.sandboxDipoles[i].y
+                  );
+                  if (d < bestD) {
+                    bestD = d;
+                    nearest = i;
+                  }
+                }
+                if (nearest >= 0) {
+                  if (shiftKey && state.sandboxDipoles.length > 1) {
+                    state.sandboxDipoles.splice(nearest, 1);
+                    state.sandboxActiveDipole = -1;
+                  } else {
+                    state.sandboxActiveDipole = nearest;
+                  }
+                } else {
+                  if (state.sandboxDipoles.length >= 8) {
+                    state.sandboxDipoles.shift();
+                  }
+                  state.sandboxDipoles.push({
+                    x: nx,
+                    y: ny,
+                    amp: 1.0,
+                    phase: 0.0
+                  });
+                  state.sandboxActiveDipole = state.sandboxDipoles.length - 1;
+                }
+                updateTelemetry();
+              } else if (state.sandboxActiveDipole >= 0) {
+                const dp = state.sandboxDipoles[state.sandboxActiveDipole];
+                if (dp) {
+                  dp.x = clamp(nx, 0.04, 0.96);
+                  dp.y = clamp(ny, 0.04, 0.96);
+                }
+              }
+            } else {
+              paintSandboxAt(nx, ny, prevNx, prevNy);
+            }
+          } else {
+            // Photonic, Waveguide, Stealth: tap/drag spawns a clean soft wave probe impulse!
+            const gp = normToGrid(nx, ny);
+            state.impulse.x = gp.x;
+            state.impulse.y = gp.y;
+            state.impulse.amp = 0.55;
+            state.impulse.rad = 3.2;
+          }
+        }
+
+        glCanvas.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0) return;
+          glCanvas.setPointerCapture(e.pointerId);
+          const {nx, ny} = getNormFromEvent(e);
+          state.pointerDown = true;
+          state.pointerNx = nx;
+          state.pointerNy = ny;
+          state.draggingTarget = false;
+          state.sandboxActiveDipole = -1;
+          handleCanvasPointer(nx, ny, true, nx, ny, e.shiftKey);
+        });
+
+        glCanvas.addEventListener('pointermove', (e) => {
+          const {nx, ny} = getNormFromEvent(e);
+          const prevNx = state.pointerNx;
+          const prevNy = state.pointerNy;
+          state.pointerNx = nx;
+          state.pointerNy = ny;
+          state.pointerHover = true;
+          if (!state.pointerDown) return;
+          handleCanvasPointer(nx, ny, false, prevNx, prevNy, e.shiftKey);
+        });
+
+        function endPointer() {
+          state.pointerDown = false;
+          state.draggingTarget = false;
+          state.sandboxActiveDipole = -1;
+        }
+        glCanvas.addEventListener('pointerup', endPointer);
+        glCanvas.addEventListener('pointercancel', endPointer);
+        glCanvas.addEventListener('pointerleave', () => {
+          state.pointerHover = false;
+        });
+
+        // ===================================================================
+        // 12. HOST BRIDGE (3-STATE shaderwall + wallpaper-pointer) & KEYBOARD
+        // ===================================================================
+        function setWpMode(mode) {
+          state.wpMode = mode;
+          const showControls = mode === 'shown';
+          for (let i = 0; i < uiLayers.length; i++) {
+            const el = uiLayers[i];
+            el.classList.toggle('ui-hidden', !showControls);
+            el.setAttribute('aria-hidden', showControls ? 'false' : 'true');
+            if ('inert' in el) el.inert = !showControls;
+          }
+          document.body.classList.toggle('state-hidden', mode === 'hidden');
+          document.body.classList.toggle('state-bare', mode === 'bare');
+          if (!showControls) endPointer();
+          if (showControls) updateTelemetry();
+
+          if (EMBEDDED) {
+            try {
+              window.parent.postMessage(
+                {type: 'shaderwall', state: mode},
+                location.origin
+              );
+            } catch (_) {
+              // ignore
+            }
+          }
+        }
+
+        if (EMBEDDED) {
+          standaloneToggle.style.display = 'none';
+          setWpMode('hidden');
+        } else {
+          setWpMode('shown');
+          standaloneToggle.addEventListener('click', () => {
+            setWpMode(state.wpMode === 'shown' ? 'bare' : 'shown');
+          });
+        }
+
+        window.addEventListener('message', (e) => {
+          if (e.origin !== location.origin) return;
+          const d = e.data;
+          if (!d || typeof d !== 'object') return;
+
+          if (d.type === 'shaderwall') {
+            if (d.action === 'show') setWpMode('shown');
+            else if (d.action === 'hide') setWpMode('hidden');
+            else if (d.action === 'bare') setWpMode('bare');
+            else if (d.action === 'toggle') {
+              setWpMode(state.wpMode === 'shown' ? 'hidden' : 'shown');
+            }
+            return;
+          }
+
+          if (
+            d.type === 'wallpaper-pointer' &&
+            typeof d.x === 'number' &&
+            typeof d.y === 'number'
+          ) {
+            const nx = clamp(d.x, 0, 1);
+            const ny = clamp(1.0 - d.y, 0, 1);
+            const move = Math.hypot(nx - state.extPtrNx, ny - state.extPtrNy);
+            state.extPtrNx = nx;
+            state.extPtrNy = ny;
+            state.extPtrEnergy = 1.0;
+
+            // Gentle subtle ripple impulse behind writeups when not steering a beam
+            if (
+              EMBEDDED &&
+              state.wpMode === 'hidden' &&
+              move > 0.014 &&
+              state.preset !== 'phased' &&
+              state.preset !== 'luneburg'
+            ) {
+              const gp = normToGrid(nx, ny);
+              state.impulse.x = gp.x;
+              state.impulse.y = gp.y;
+              state.impulse.amp = 0.24;
+              state.impulse.rad = 3.8;
+            }
+          }
+        });
+
+        window.addEventListener('keydown', (e) => {
+          const tag =
+            e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
+          if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+
+          if (e.key === 'h' || e.key === 'H') {
+            setWpMode(state.wpMode === 'shown' ? 'bare' : 'shown');
+          } else if (e.key === 'Escape') {
+            setWpMode('hidden');
+          } else if (e.code === 'Space') {
+            e.preventDefault();
+            togglePause();
+          } else if (e.key === '1') {
+            switchViz('ez');
+          } else if (e.key === '2') {
+            switchViz('intensity');
+          } else if (e.key === '3') {
+            switchViz('poynting');
+          } else if (e.key === '4') {
+            switchViz('phase');
+          } else if (e.key === 'r' || e.key === 'R') {
+            clearFieldFbos();
+            showToast('Fields reset');
+          }
+        });
+
+        // ===================================================================
+        // 13. RESIZE HANDLING (DPR <= 2) & ANIMATION LOOP
+        // ===================================================================
+        let resizeDebounce = null;
+        function resizeCanvases(rebuildSim) {
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const vw = Math.max(1, window.innerWidth || 1280);
+          const vh = Math.max(1, window.innerHeight || 720);
+          grid.vpW = vw;
+          grid.vpH = vh;
+          grid.dpr = dpr;
+
+          glCanvas.width = Math.round(vw * dpr);
+          glCanvas.height = Math.round(vh * dpr);
+          ovCanvas.width = Math.round(vw * dpr);
+          ovCanvas.height = Math.round(vh * dpr);
+          ovCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+          if (rebuildSim) {
+            const oldW = grid.W;
+            const oldH = grid.H;
+            computeGridSize();
+            if (
+              glRes.ready &&
+              (oldW !== grid.W || oldH !== grid.H || !glRes.simA)
+            ) {
+              allocateSimulationTextures();
+              buildPresetMaterials(false);
+              prewarmSimulation();
+              updateTelemetry();
+            }
+          }
+        }
+
+        window.addEventListener('resize', () => {
+          resizeCanvases(false);
+          clearTimeout(resizeDebounce);
+          resizeDebounce = setTimeout(() => resizeCanvases(true), 180);
+        });
+
+        let lastTs = 0;
+        let rafId = 0;
+        let hudTick = 0;
+
+        function frame(ts) {
+          rafId = requestAnimationFrame(frame);
+          if (document.hidden) return;
+
+          const rawDt = lastTs ? (ts - lastTs) * 0.001 : 0.0167;
+          lastTs = ts;
+          const dt = clamp(rawDt, 0.001, 0.05);
+
+          if (!state.paused) {
+            state.wallTime += dt;
+
+            // Gentle embedded wallpaper-pointer steering or smooth autonomous sweep
+            if (state.preset === 'phased') {
+              if (
+                EMBEDDED &&
+                state.wpMode === 'hidden' &&
+                state.extPtrEnergy > 0.05
+              ) {
+                const targetDeg = clamp((state.extPtrNy - 0.5) * 76.0, -42, 42);
+                state.phasedSteerDeg +=
+                  (targetDeg - state.phasedSteerDeg) * Math.min(1, dt * 3.2);
+                state.extPtrEnergy = Math.max(
+                  0,
+                  state.extPtrEnergy - dt * 0.18
+                );
+              } else if (state.phasedSweep) {
+                state.phasedSweepPhase += dt * 0.42;
+                state.phasedSteerDeg = Math.sin(state.phasedSweepPhase) * 32.0;
+                steerSlider.value = state.phasedSteerDeg.toFixed(1);
+                steerValEl.textContent =
+                  (state.phasedSteerDeg >= 0 ? '+' : '') +
+                  state.phasedSteerDeg.toFixed(1) +
+                  '°';
+              }
+            } else if (state.preset === 'luneburg') {
+              if (
+                EMBEDDED &&
+                state.wpMode === 'hidden' &&
+                state.extPtrEnergy > 0.05
+              ) {
+                const targetDeg = clamp((0.5 - state.extPtrNy) * 68.0, -42, 42);
+                state.luneAngleDeg +=
+                  (targetDeg - state.luneAngleDeg) * Math.min(1, dt * 2.8);
+                state.extPtrEnergy = Math.max(
+                  0,
+                  state.extPtrEnergy - dt * 0.18
+                );
+              } else if (state.luneSweep) {
+                state.luneSweepPhase += dt * 0.34;
+                state.luneAngleDeg = Math.sin(state.luneSweepPhase) * 36.0;
+                luneAngleSlider.value = state.luneAngleDeg.toFixed(1);
+                luneAngleValEl.textContent =
+                  (state.luneAngleDeg >= 0 ? '+' : '') +
+                  state.luneAngleDeg.toFixed(1) +
+                  '°';
+              }
+            }
+
+            if (glRes.ready) {
+              stepFDTD(state.substepsPerFrame, 0);
+            }
+          }
+
+          renderDisplay();
+          renderOverlay();
+
+          hudTick++;
+          if (hudTick % 6 === 0) {
+            if (
+              state.wpMode === 'shown' &&
+              !state.hudCollapsed &&
+              (state.preset === 'phased' || state.preset === 'luneburg')
+            ) {
+              updateTelemetry();
+            }
+            if (state.audioOn) {
+              updateAudio();
+            }
+          }
+        }
+
+        document.addEventListener('visibilitychange', () => {
+          if (document.hidden) {
+            lastTs = 0;
+            updateAudio();
+          } else {
+            lastTs = performance.now();
+            updateAudio();
+          }
+        });
+
+        // ===================================================================
+        // 14. BOOTSTRAP & FRAME-1 PRE-WARM (180 YEE SUBSTEPS)
+        // ===================================================================
+        const okGL = initWebGL2();
+        if (!okGL) {
+          state.engineMode = 'canvas2d';
+          state.precisionLabel = '2D';
+        }
+        computeGridSize();
+        resizeCanvases(false);
+        if (okGL) {
+          allocateSimulationTextures();
+        }
+        switchPreset('phased', false); // Builds materials + runs 180-step pre-warm!
+        updateTelemetry();
+        renderDisplay();
+        renderOverlay();
+        rafId = requestAnimationFrame(frame);
+      })();
+    </script>
+  </body>
+</html>

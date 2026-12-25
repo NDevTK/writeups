@@ -1,0 +1,5294 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>
+      SYNAPSE — Hodgkin–Huxley Cortical Network, Cardiac Spiral Waves &amp;
+      Kuramoto Chimeras
+    </title>
+    <style>
+      :root {
+        --bg: #03050b;
+        --glass-bg: rgba(8, 12, 24, 0.74);
+        --glass-bg-strong: rgba(9, 13, 26, 0.88);
+        --glass-stroke: rgba(154, 212, 255, 0.14);
+        --glass-stroke-strong: rgba(168, 224, 255, 0.34);
+        --text-main: rgba(242, 247, 255, 0.95);
+        --text-dim: rgba(182, 202, 232, 0.7);
+        --text-faint: rgba(154, 176, 212, 0.44);
+        --cyan: #38e8ff;
+        --amber: #fbbf24;
+        --emerald: #34d399;
+        --violet: #c084fc;
+        --rose: #fb7185;
+        --crimson: #f43f5e;
+        --mono:
+          ui-monospace, 'SFMono-Regular', 'Cascadia Mono', Menlo, Consolas,
+          monospace;
+        --sans:
+          ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+          Helvetica, Arial, sans-serif;
+        --shadow-ui:
+          0 16px 46px rgba(0, 0, 0, 0.68),
+          0 1px 0 rgba(255, 255, 255, 0.06) inset;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: var(--bg);
+        color: var(--text-main);
+        font-family: var(--sans);
+        -webkit-font-smoothing: antialiased;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+
+      canvas.stage {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        touch-action: none;
+      }
+
+      #glCanvas {
+        z-index: 1;
+      }
+
+      #ovCanvas {
+        z-index: 2;
+      }
+
+      /* ---- Standalone top-left ✦ toggle (hidden when EMBEDDED) ---- */
+      #standaloneToggle {
+        position: fixed;
+        left: 20px;
+        top: 20px;
+        width: 42px;
+        height: 42px;
+        border: 1px solid var(--glass-stroke);
+        border-radius: 13px;
+        cursor: pointer;
+        z-index: 60;
+        color: #fff;
+        background: rgba(10, 15, 28, 0.68);
+        backdrop-filter: blur(18px) saturate(1.3);
+        -webkit-backdrop-filter: blur(18px) saturate(1.3);
+        font-size: 18px;
+        line-height: 1;
+        display: grid;
+        place-items: center;
+        opacity: 0.78;
+        box-shadow: var(--shadow-ui);
+        transition:
+          opacity 0.2s ease,
+          background 0.2s ease,
+          border-color 0.2s ease,
+          transform 0.18s ease;
+      }
+      #standaloneToggle:hover,
+      #standaloneToggle:focus-visible {
+        opacity: 1;
+        background: rgba(18, 28, 50, 0.88);
+        border-color: var(--glass-stroke-strong);
+        transform: translateY(-1px);
+        outline: none;
+      }
+
+      /* ---- UI visibility transitions ---- */
+      .ui-layer {
+        transition:
+          opacity 0.34s ease,
+          transform 0.34s ease;
+      }
+      .ui-layer.ui-hidden {
+        opacity: 0;
+        transform: translateY(10px);
+        pointer-events: none;
+      }
+
+      /* ---- Top-left Title Badge (strictly clear of 0..72px corner) ---- */
+      #titleBadge {
+        position: fixed;
+        left: 74px;
+        top: 20px;
+        z-index: 32;
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        padding: 7px 14px;
+        min-height: 42px;
+        border-radius: 13px;
+        background: var(--glass-bg);
+        border: 1px solid var(--glass-stroke);
+        backdrop-filter: blur(22px) saturate(1.35);
+        -webkit-backdrop-filter: blur(22px) saturate(1.35);
+        box-shadow: var(--shadow-ui);
+        pointer-events: none;
+      }
+      #titleBadge.ui-hidden {
+        transform: translateY(-10px);
+      }
+      .badge-icon {
+        width: 26px;
+        height: 26px;
+        border-radius: 8px;
+        display: grid;
+        place-items: center;
+        background: linear-gradient(
+          135deg,
+          rgba(56, 232, 255, 0.18),
+          rgba(192, 132, 252, 0.22)
+        );
+        border: 1px solid rgba(154, 224, 255, 0.28);
+        flex: 0 0 auto;
+      }
+      .badge-meta {
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+      }
+      .badge-name-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .badge-name {
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: 0.14em;
+        line-height: 1.15;
+      }
+      .badge-pill {
+        font-family: var(--mono);
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        color: var(--cyan);
+        background: rgba(56, 232, 255, 0.12);
+        border: 1px solid rgba(56, 232, 255, 0.28);
+        padding: 1.5px 7px;
+        border-radius: 99px;
+        white-space: nowrap;
+      }
+      .badge-pill.warn {
+        color: var(--amber);
+        background: rgba(251, 191, 36, 0.14);
+        border-color: rgba(251, 191, 36, 0.34);
+      }
+      .badge-pill.danger {
+        color: var(--rose);
+        background: rgba(251, 113, 133, 0.16);
+        border-color: rgba(251, 113, 133, 0.36);
+      }
+      .badge-pill.good {
+        color: var(--emerald);
+        background: rgba(52, 211, 153, 0.14);
+        border-color: rgba(52, 211, 153, 0.32);
+      }
+      .badge-pill.violet {
+        color: var(--violet);
+        background: rgba(192, 132, 252, 0.14);
+        border-color: rgba(192, 132, 252, 0.32);
+      }
+      .badge-sub {
+        font-family: var(--mono);
+        font-size: 9.8px;
+        letter-spacing: 0.12em;
+        color: var(--text-dim);
+        line-height: 1.2;
+        white-space: nowrap;
+      }
+
+      /* ---- Top-Right Compact Telemetry Card ---- */
+      #telemetryHud {
+        position: fixed;
+        right: 20px;
+        top: 20px;
+        z-index: 34;
+        width: 272px;
+        padding: 10px 12px 11px;
+        border-radius: 15px;
+        background: var(--glass-bg);
+        border: 1px solid var(--glass-stroke);
+        backdrop-filter: blur(22px) saturate(1.35);
+        -webkit-backdrop-filter: blur(22px) saturate(1.35);
+        box-shadow: var(--shadow-ui);
+        font-variant-numeric: tabular-nums;
+      }
+      #telemetryHud.ui-hidden {
+        transform: translateY(-10px);
+      }
+      .hud-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin-bottom: 7px;
+        padding-bottom: 6px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      }
+      .hud-title {
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--text-dim);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .hud-head-right {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        flex: 0 0 auto;
+      }
+      .hud-mini-btn {
+        appearance: none;
+        border: 1px solid rgba(56, 232, 255, 0.28);
+        background: rgba(56, 232, 255, 0.1);
+        color: var(--cyan);
+        font-family: var(--mono);
+        font-size: 9.5px;
+        font-weight: 600;
+        padding: 1.5px 6px;
+        border-radius: 99px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition:
+          background 0.16s ease,
+          border-color 0.16s ease;
+      }
+      .hud-mini-btn:hover {
+        background: rgba(56, 232, 255, 0.22);
+        border-color: rgba(56, 232, 255, 0.5);
+      }
+      .hud-badge {
+        font-family: var(--mono);
+        font-size: 10px;
+        font-weight: 600;
+        color: var(--emerald);
+        background: rgba(52, 211, 153, 0.12);
+        border: 1px solid rgba(52, 211, 153, 0.28);
+        padding: 1.5px 7px;
+        border-radius: 99px;
+        white-space: nowrap;
+      }
+      .hud-badge.warn {
+        color: var(--amber);
+        background: rgba(251, 191, 36, 0.14);
+        border-color: rgba(251, 191, 36, 0.34);
+      }
+      .hud-badge.danger {
+        color: var(--rose);
+        background: rgba(251, 113, 133, 0.16);
+        border-color: rgba(251, 113, 133, 0.36);
+      }
+      .hud-badge.cyan {
+        color: var(--cyan);
+        background: rgba(56, 232, 255, 0.12);
+        border-color: rgba(56, 232, 255, 0.28);
+      }
+      #hudRows {
+        display: flex;
+        flex-direction: column;
+        gap: 3.5px;
+        margin-bottom: 8px;
+      }
+      .hud-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 8px;
+        font-size: 11px;
+      }
+      .hud-k {
+        color: var(--text-dim);
+        white-space: nowrap;
+      }
+      .hud-v {
+        color: var(--text-main);
+        font-family: var(--mono);
+        font-size: 10.6px;
+        text-align: right;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .hud-v.cyan {
+        color: var(--cyan);
+      }
+      .hud-v.amber {
+        color: var(--amber);
+      }
+      .hud-v.good {
+        color: var(--emerald);
+      }
+      .hud-v.rose {
+        color: var(--rose);
+      }
+      .hud-v.violet {
+        color: var(--violet);
+      }
+      #hudCanvas {
+        display: block;
+        width: 100%;
+        height: 152px;
+        border-radius: 10px;
+        background: rgba(3, 6, 13, 0.72);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        cursor: pointer;
+      }
+      .hud-foot {
+        margin-top: 5px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-family: var(--mono);
+        font-size: 9.2px;
+        color: var(--text-faint);
+        letter-spacing: 0.03em;
+      }
+
+      /* ---- Bottom Dock (single-row nowrap, cleanly fits 1280x720) ---- */
+      #dock {
+        position: fixed;
+        left: 50%;
+        bottom: 18px;
+        transform: translateX(-50%);
+        z-index: 40;
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 7px;
+        border-radius: 16px;
+        background: var(--glass-bg-strong);
+        border: 1px solid var(--glass-stroke);
+        backdrop-filter: blur(26px) saturate(1.4);
+        -webkit-backdrop-filter: blur(26px) saturate(1.4);
+        box-shadow: var(--shadow-ui);
+        max-width: calc(100vw - 24px);
+      }
+      #dock.ui-hidden {
+        transform: translateX(-50%) translateY(14px);
+      }
+
+      .seg-group {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        padding: 2px;
+        border-radius: 11px;
+        background: rgba(255, 255, 255, 0.045);
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        flex: 0 0 auto;
+      }
+      .seg-btn {
+        appearance: none;
+        border: none;
+        background: transparent;
+        color: var(--text-dim);
+        font: inherit;
+        font-size: 12px;
+        font-weight: 600;
+        padding: 6px 10px;
+        border-radius: 9px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition:
+          background 0.18s ease,
+          color 0.18s ease;
+      }
+      .seg-btn:hover {
+        color: var(--text-main);
+        background: rgba(255, 255, 255, 0.06);
+      }
+      .seg-btn.active {
+        color: #060b14;
+        background: #f1f5f9;
+        box-shadow: 0 2px 10px rgba(255, 255, 255, 0.18);
+      }
+
+      .dock-div {
+        width: 1px;
+        height: 22px;
+        background: rgba(255, 255, 255, 0.11);
+        flex: 0 0 auto;
+      }
+
+      .dock-select {
+        appearance: none;
+        -webkit-appearance: none;
+        background-color: rgba(255, 255, 255, 0.06);
+        color: var(--text-main);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 10px;
+        font: inherit;
+        font-size: 11.6px;
+        font-weight: 550;
+        padding: 6px 24px 6px 10px;
+        cursor: pointer;
+        white-space: nowrap;
+        outline: none;
+        flex: 0 0 auto;
+        transition:
+          border-color 0.18s ease,
+          background-color 0.18s ease;
+        background-image:
+          linear-gradient(
+            45deg,
+            transparent 50%,
+            rgba(226, 232, 240, 0.72) 50%
+          ),
+          linear-gradient(
+            135deg,
+            rgba(226, 232, 240, 0.72) 50%,
+            transparent 50%
+          );
+        background-position:
+          calc(100% - 13px) 50%,
+          calc(100% - 9px) 50%;
+        background-size:
+          4px 4px,
+          4px 4px;
+        background-repeat: no-repeat;
+      }
+      .dock-select:hover,
+      .dock-select:focus-visible {
+        background-color: rgba(255, 255, 255, 0.1);
+        border-color: var(--glass-stroke-strong);
+      }
+      .dock-select option {
+        background: #0b1020;
+        color: #f1f5f9;
+      }
+
+      .action-btn {
+        appearance: none;
+        border: 1px solid rgba(56, 232, 255, 0.3);
+        background: rgba(56, 232, 255, 0.12);
+        color: var(--cyan);
+        height: 31px;
+        padding: 0 10px;
+        border-radius: 10px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        font: inherit;
+        font-size: 11.4px;
+        font-weight: 650;
+        white-space: nowrap;
+        flex: 0 0 auto;
+        transition:
+          background 0.18s ease,
+          border-color 0.18s ease,
+          transform 0.12s ease;
+      }
+      .action-btn:hover,
+      .action-btn:focus-visible {
+        background: rgba(56, 232, 255, 0.22);
+        border-color: rgba(56, 232, 255, 0.52);
+        outline: none;
+      }
+      .action-btn:active {
+        transform: scale(0.97);
+      }
+      .action-btn.defib {
+        color: #fef08a;
+        background: linear-gradient(
+          135deg,
+          rgba(244, 63, 94, 0.3),
+          rgba(251, 191, 36, 0.28)
+        );
+        border-color: rgba(251, 191, 36, 0.48);
+      }
+      .action-btn.defib:hover {
+        background: linear-gradient(
+          135deg,
+          rgba(244, 63, 94, 0.46),
+          rgba(251, 191, 36, 0.44)
+        );
+        border-color: rgba(254, 240, 138, 0.72);
+      }
+      .action-btn.gaba {
+        color: #e9d5ff;
+        background: rgba(192, 132, 252, 0.16);
+        border-color: rgba(192, 132, 252, 0.36);
+      }
+      .action-btn.gaba.urgent {
+        color: #fff;
+        background: rgba(244, 63, 94, 0.32);
+        border-color: rgba(251, 113, 133, 0.65);
+      }
+      .action-btn.gaba:hover {
+        background: rgba(192, 132, 252, 0.28);
+        border-color: rgba(216, 180, 254, 0.6);
+      }
+
+      .dock-slider {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 0 7px;
+        height: 31px;
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.045);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        flex: 0 0 auto;
+      }
+      .dock-slider.hidden {
+        display: none;
+      }
+      .sl-lbl {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        font-weight: 600;
+        color: var(--text-dim);
+        white-space: nowrap;
+      }
+      .sl-input {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 72px;
+        height: 4px;
+        border-radius: 4px;
+        background: rgba(255, 255, 255, 0.16);
+        outline: none;
+        cursor: pointer;
+      }
+      .sl-input::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        background: #f8fafc;
+        border: 1px solid rgba(56, 232, 255, 0.72);
+        box-shadow: 0 1px 5px rgba(0, 0, 0, 0.55);
+        cursor: pointer;
+      }
+      .sl-input::-moz-range-thumb {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        background: #f8fafc;
+        border: 1px solid rgba(56, 232, 255, 0.72);
+        box-shadow: 0 1px 5px rgba(0, 0, 0, 0.55);
+        cursor: pointer;
+      }
+      .sl-val {
+        font-family: var(--mono);
+        font-size: 10.3px;
+        color: var(--cyan);
+        min-width: 38px;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .ico-btn {
+        appearance: none;
+        border: 1px solid transparent;
+        background: rgba(255, 255, 255, 0.045);
+        color: var(--text-dim);
+        height: 31px;
+        min-width: 31px;
+        padding: 0 7px;
+        border-radius: 10px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        font: inherit;
+        font-size: 11px;
+        font-weight: 600;
+        white-space: nowrap;
+        flex: 0 0 auto;
+        transition:
+          background 0.18s ease,
+          color 0.18s ease,
+          border-color 0.18s ease;
+      }
+      .ico-btn:hover,
+      .ico-btn:focus-visible {
+        color: var(--text-main);
+        background: rgba(255, 255, 255, 0.11);
+        border-color: rgba(255, 255, 255, 0.16);
+        outline: none;
+      }
+      .ico-btn.on {
+        color: var(--cyan);
+        background: rgba(56, 232, 255, 0.14);
+        border-color: rgba(56, 232, 255, 0.34);
+      }
+      .ico-btn.paused {
+        color: var(--amber);
+        background: rgba(251, 191, 36, 0.14);
+        border-color: rgba(251, 191, 36, 0.34);
+      }
+      .ico-btn svg {
+        width: 14px;
+        height: 14px;
+        flex: 0 0 auto;
+      }
+
+      .hidden {
+        display: none !important;
+      }
+
+      @media (max-width: 1060px) {
+        .seg-btn {
+          padding: 6px 8px;
+          font-size: 11.2px;
+        }
+        .dock-select {
+          font-size: 11px;
+          padding: 6px 20px 6px 8px;
+        }
+        .sl-input {
+          width: 56px;
+        }
+        #telemetryHud {
+          width: 244px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="glCanvas" class="stage"></canvas>
+    <canvas id="ovCanvas" class="stage"></canvas>
+
+    <button
+      id="standaloneToggle"
+      type="button"
+      title="Toggle Controls (H)"
+      aria-label="Toggle Controls">
+      ✦
+    </button>
+
+    <header id="titleBadge" class="ui-layer" aria-label="Synapse Lab Title">
+      <div class="badge-icon" aria-hidden="true">
+        <svg
+          viewBox="0 0 24 24"
+          width="17"
+          height="17"
+          fill="none"
+          stroke-linecap="round"
+          stroke-linejoin="round">
+          <circle
+            cx="6.5"
+            cy="12"
+            r="2.6"
+            stroke="#38e8ff"
+            stroke-width="1.8"></circle>
+          <circle
+            cx="17.5"
+            cy="6.5"
+            r="2.1"
+            stroke="#fbbf24"
+            stroke-width="1.7"></circle>
+          <circle
+            cx="17.5"
+            cy="17.5"
+            r="2.1"
+            stroke="#c084fc"
+            stroke-width="1.7"></circle>
+          <path
+            d="M9 11.2C12 10 13 8.5 15.5 7.4"
+            stroke="#7dd3fc"
+            stroke-width="1.5"></path>
+          <path
+            d="M9 12.8C12 14 13 15.5 15.5 16.6"
+            stroke="#c084fc"
+            stroke-width="1.5"></path>
+          <path d="M2 12h2" stroke="#38e8ff" stroke-width="1.5"></path>
+        </svg>
+      </div>
+      <div class="badge-meta">
+        <div class="badge-name-row">
+          <span class="badge-name">SYNAPSE</span>
+          <span id="statusPill" class="badge-pill">CORTEX · GAMMA 40Hz</span>
+        </div>
+        <span class="badge-sub">BIOPHYSICAL NEURO &amp; CARDIAC LAB</span>
+      </div>
+    </header>
+
+    <aside
+      id="telemetryHud"
+      class="ui-layer"
+      aria-label="Electrophysiology Telemetry">
+      <div class="hud-header">
+        <span id="hudTitle" class="hud-title">HODGKIN–HUXLEY</span>
+        <div class="hud-head-right">
+          <button
+            id="btnPhaseToggle"
+            class="hud-mini-btn"
+            type="button"
+            title="Toggle Vm(t) Time Trace / V–n Phase Portrait">
+            V–n Phase
+          </button>
+          <span id="hudBadge" class="hud-badge">60 FPS</span>
+        </div>
+      </div>
+      <div id="hudRows">
+        <div class="hud-row">
+          <span id="hk0" class="hud-k">Probe Soma</span>
+          <span id="hv0" class="hud-v cyan">#00 · L5 Pyr</span>
+        </div>
+        <div class="hud-row">
+          <span id="hk1" class="hud-k">Membrane Vm</span>
+          <span id="hv1" class="hud-v">-65.0 mV</span>
+        </div>
+        <div class="hud-row">
+          <span id="hk2" class="hud-k">Gates m · h · n</span>
+          <span id="hv2" class="hud-v">0.05 · 0.60 · 0.32</span>
+        </div>
+        <div class="hud-row">
+          <span id="hk3" class="hud-k">Network · STDP</span>
+          <span id="hv3" class="hud-v good">38.4 Hz · +0%</span>
+        </div>
+      </div>
+      <canvas id="hudCanvas" width="496" height="304"></canvas>
+      <div class="hud-foot">
+        <span id="hudFootL">RK4 dt=0.025ms · FFT 256Hz</span>
+        <span id="hudFootR">Click soma to probe</span>
+      </div>
+    </aside>
+
+    <nav id="dock" class="ui-layer" aria-label="Synapse Lab Controls">
+      <div class="seg-group" role="tablist" aria-label="Excitable-Media Engine">
+        <button
+          id="tabCortex"
+          class="seg-btn active"
+          type="button"
+          role="tab"
+          aria-selected="true"
+          title="Hodgkin–Huxley Cortical Network (1)">
+          Cortex
+        </button>
+        <button
+          id="tabCardiac"
+          class="seg-btn"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          title="Aliev–Panfilov Cardiac Spiral Waves (2)">
+          Cardiac
+        </button>
+        <button
+          id="tabChimera"
+          class="seg-btn"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          title="Abrams–Strogatz Kuramoto Chimera (3)">
+          Chimera
+        </button>
+      </div>
+
+      <div class="dock-div"></div>
+
+      <select
+        id="selState"
+        class="dock-select"
+        title="Dynamical State Preset"
+        aria-label="Dynamical State Preset"></select>
+
+      <button
+        id="btnAction"
+        class="action-btn gaba"
+        type="button"
+        title="Contextual Electrophysiology Action">
+        GABA Dampen
+      </button>
+
+      <label id="wrapSliderA" class="dock-slider" for="sliderA">
+        <span id="lblSliderA" class="sl-lbl">I_inj</span>
+        <input
+          id="sliderA"
+          class="sl-input"
+          type="range"
+          min="0"
+          max="25"
+          step="0.5"
+          value="7.5" />
+        <span id="valSliderA" class="sl-val">7.5µA</span>
+      </label>
+
+      <label id="wrapSliderB" class="dock-slider hidden" for="sliderB">
+        <span id="lblSliderB" class="sl-lbl">α</span>
+        <input
+          id="sliderB"
+          class="sl-input"
+          type="range"
+          min="0"
+          max="1.65"
+          step="0.01"
+          value="1.45" />
+        <span id="valSliderB" class="sl-val">1.45</span>
+      </label>
+
+      <div class="dock-div"></div>
+
+      <button
+        id="btnPause"
+        class="ico-btn"
+        type="button"
+        title="Pause / Resume (Space)"
+        aria-label="Pause or Resume">
+        <svg
+          id="icoPauseSvg"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.1"
+          stroke-linecap="round"
+          stroke-linejoin="round">
+          <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+          <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+        </svg>
+        <svg
+          id="icoPlaySvg"
+          class="hidden"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.1"
+          stroke-linecap="round"
+          stroke-linejoin="round">
+          <polygon points="6 4 20 12 6 20 6 4"></polygon>
+        </svg>
+      </button>
+
+      <button
+        id="btnReset"
+        class="ico-btn"
+        type="button"
+        title="Reset Simulation (R)"
+        aria-label="Reset Simulation">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round">
+          <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+          <path d="M3 3v5h5"></path>
+        </svg>
+      </button>
+
+      <button
+        id="btnAudio"
+        class="ico-btn"
+        type="button"
+        title="Electrophysiology Audio: Off"
+        aria-label="Toggle Electrophysiology Audio">
+        <svg
+          id="icoAudioOff"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <line x1="22" y1="9" x2="16" y2="15"></line>
+          <line x1="16" y1="9" x2="22" y2="15"></line>
+        </svg>
+        <svg
+          id="icoAudioOn"
+          class="hidden"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+        </svg>
+      </button>
+
+      <button
+        id="btnSnap"
+        class="ico-btn"
+        type="button"
+        title="Save PNG Snapshot"
+        aria-label="Save PNG Snapshot">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round">
+          <path
+            d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+          <circle cx="12" cy="13" r="4"></circle>
+        </svg>
+      </button>
+
+      <button
+        id="btnHide"
+        class="ico-btn"
+        type="button"
+        title="Hide UI (H / Esc)"
+        aria-label="Hide Controls">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round">
+          <path d="M18 6 6 18"></path>
+          <path d="m6 6 12 12"></path>
+        </svg>
+      </button>
+    </nav>
+
+    <script>
+      'use strict';
+
+      // =========================================================================
+      // 1. Security Guard, Host Bridge State & Utilities
+      // =========================================================================
+      if (location.ancestorOrigins) {
+        for (const o of location.ancestorOrigins) {
+          if (o !== location.origin) throw new Error('No embed');
+        }
+      }
+
+      const EMBEDDED = Boolean(window.parent && window.parent !== window);
+      let wpMode = EMBEDDED ? 'hidden' : 'shown';
+      const STORAGE_KEY = 'synapse_lab:v1';
+      const REDUCED_MOTION = Boolean(
+        window.matchMedia &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      );
+      const PI = Math.PI;
+      const TAU = Math.PI * 2;
+
+      function clamp(v, lo, hi) {
+        return v < lo ? lo : v > hi ? hi : v;
+      }
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      // Deterministic PRNG for clean, repeatable connectome & chimera topology
+      function createRng(seed) {
+        let s = seed >>> 0;
+        return function () {
+          s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+          return s / 4294967296;
+        };
+      }
+
+      function loadSavedState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return null;
+          const parsed = JSON.parse(raw);
+          return parsed && typeof parsed === 'object' ? parsed : null;
+        } catch {
+          return null;
+        }
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(
+            STORAGE_KEY,
+            JSON.stringify({
+              engine: app.engine,
+              cortexPreset: app.cortexPreset,
+              cardiacPreset: app.cardiacPreset,
+              chimeraPreset: app.chimeraPreset,
+              iInj: app.iInj,
+              chimeraK: app.chimeraK,
+              chimeraAlpha: app.chimeraAlpha
+            })
+          );
+        } catch {
+          // Ignore storage restrictions
+        }
+      }
+
+      // =========================================================================
+      // 2. DOM References & Global App State
+      // =========================================================================
+      const glCanvas = document.getElementById('glCanvas');
+      const ovCanvas = document.getElementById('ovCanvas');
+      const ovCtx = ovCanvas.getContext('2d');
+      const hudCanvas = document.getElementById('hudCanvas');
+      const hudCtx = hudCanvas.getContext('2d');
+
+      const standaloneToggle = document.getElementById('standaloneToggle');
+      const titleBadge = document.getElementById('titleBadge');
+      const statusPill = document.getElementById('statusPill');
+      const telemetryHud = document.getElementById('telemetryHud');
+      const dock = document.getElementById('dock');
+
+      const hudTitle = document.getElementById('hudTitle');
+      const hudBadge = document.getElementById('hudBadge');
+      const btnPhaseToggle = document.getElementById('btnPhaseToggle');
+      const hudFootL = document.getElementById('hudFootL');
+      const hudFootR = document.getElementById('hudFootR');
+      const hk = [
+        document.getElementById('hk0'),
+        document.getElementById('hk1'),
+        document.getElementById('hk2'),
+        document.getElementById('hk3')
+      ];
+      const hv = [
+        document.getElementById('hv0'),
+        document.getElementById('hv1'),
+        document.getElementById('hv2'),
+        document.getElementById('hv3')
+      ];
+
+      const tabCortex = document.getElementById('tabCortex');
+      const tabCardiac = document.getElementById('tabCardiac');
+      const tabChimera = document.getElementById('tabChimera');
+      const selState = document.getElementById('selState');
+      const btnAction = document.getElementById('btnAction');
+      const wrapSliderA = document.getElementById('wrapSliderA');
+      const lblSliderA = document.getElementById('lblSliderA');
+      const sliderA = document.getElementById('sliderA');
+      const valSliderA = document.getElementById('valSliderA');
+      const wrapSliderB = document.getElementById('wrapSliderB');
+      const lblSliderB = document.getElementById('lblSliderB');
+      const sliderB = document.getElementById('sliderB');
+      const valSliderB = document.getElementById('valSliderB');
+
+      const btnPause = document.getElementById('btnPause');
+      const icoPauseSvg = document.getElementById('icoPauseSvg');
+      const icoPlaySvg = document.getElementById('icoPlaySvg');
+      const btnReset = document.getElementById('btnReset');
+      const btnAudio = document.getElementById('btnAudio');
+      const icoAudioOff = document.getElementById('icoAudioOff');
+      const icoAudioOn = document.getElementById('icoAudioOn');
+      const btnSnap = document.getElementById('btnSnap');
+      const btnHide = document.getElementById('btnHide');
+
+      const saved = loadSavedState();
+      const app = {
+        engine:
+          saved &&
+          (saved.engine === 'cortex' ||
+            saved.engine === 'cardiac' ||
+            saved.engine === 'chimera')
+            ? saved.engine
+            : 'cortex',
+        cortexPreset:
+          saved &&
+          (saved.cortexPreset === 'gamma' ||
+            saved.cortexPreset === 'alpha' ||
+            saved.cortexPreset === 'sleep' ||
+            saved.cortexPreset === 'burst')
+            ? saved.cortexPreset
+            : 'gamma',
+        cardiacPreset:
+          saved &&
+          (saved.cardiacPreset === 'spiral' ||
+            saved.cardiacPreset === 'sinus' ||
+            saved.cardiacPreset === 'vf')
+            ? saved.cardiacPreset
+            : 'spiral',
+        chimeraPreset:
+          saved &&
+          (saved.chimeraPreset === 'classic' ||
+            saved.chimeraPreset === 'breathing' ||
+            saved.chimeraPreset === 'sync' ||
+            saved.chimeraPreset === 'turbulent')
+            ? saved.chimeraPreset
+            : 'classic',
+        iInj:
+          saved && typeof saved.iInj === 'number'
+            ? clamp(saved.iInj, 0, 25)
+            : 7.5,
+        cardiacRate: 72,
+        cardiacExcite: 0.15,
+        chimeraK:
+          saved && typeof saved.chimeraK === 'number'
+            ? clamp(saved.chimeraK, 0, 5)
+            : 2.6,
+        chimeraAlpha:
+          saved && typeof saved.chimeraAlpha === 'number'
+            ? clamp(saved.chimeraAlpha, 0, 1.65)
+            : 1.45,
+        hhPhaseView: false,
+        paused: false,
+        audioOn: false
+      };
+
+      // Always open in default Cortex mode on fresh start unless explicitly restored;
+      // enforce Cortex as initial default when no saved preference exists.
+      let vw = Math.max(1, window.innerWidth);
+      let vh = Math.max(1, window.innerHeight);
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      const pointer = {
+        down: false,
+        x: 0.5,
+        y: 0.5,
+        px: 0,
+        py: 0,
+        hoverNeuron: -1,
+        wallX: 0.5,
+        wallY: 0.5,
+        wallActive: 0
+      };
+
+      // =========================================================================
+      // 3. Opt-In Electrophysiology Web Audio Engine (Muted by Default)
+      // =========================================================================
+      const audioEngine = (function () {
+        let ctx = null;
+        let master = null;
+        let droneOsc1 = null;
+        let droneOsc2 = null;
+        let droneGain = null;
+        let enabled = false;
+        let hidden = false;
+        let lastSpikeSound = 0;
+
+        function ensureContext() {
+          if (ctx) return true;
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return false;
+          try {
+            ctx = new AC();
+            master = ctx.createGain();
+            master.gain.value = 0.0001;
+            master.connect(ctx.destination);
+
+            droneGain = ctx.createGain();
+            droneGain.gain.value = 0.035;
+            const lpf = ctx.createBiquadFilter();
+            lpf.type = 'lowpass';
+            lpf.frequency.value = 420;
+            droneGain.connect(lpf);
+            lpf.connect(master);
+
+            droneOsc1 = ctx.createOscillator();
+            droneOsc1.type = 'sine';
+            droneOsc1.frequency.value = 110;
+            droneOsc1.connect(droneGain);
+            droneOsc1.start();
+
+            droneOsc2 = ctx.createOscillator();
+            droneOsc2.type = 'triangle';
+            droneOsc2.frequency.value = 165;
+            const g2 = ctx.createGain();
+            g2.gain.value = 0.32;
+            droneOsc2.connect(g2);
+            g2.connect(droneGain);
+            droneOsc2.start();
+            return true;
+          } catch {
+            ctx = null;
+            return false;
+          }
+        }
+
+        function setEnabled(on) {
+          enabled = Boolean(on);
+          if (enabled) {
+            if (!ensureContext()) {
+              enabled = false;
+              return false;
+            }
+            if (ctx.state === 'suspended') {
+              ctx.resume().catch(() => {});
+            }
+          }
+          syncGain();
+          return enabled;
+        }
+
+        function setHidden(isHidden) {
+          hidden = Boolean(isHidden);
+          syncGain();
+        }
+
+        function syncGain() {
+          if (!ctx || !master) return;
+          const now = ctx.currentTime;
+          const target = enabled && !hidden && !app.paused ? 0.24 : 0.0001;
+          master.gain.cancelScheduledValues(now);
+          master.gain.setTargetAtTime(target, now, 0.06);
+        }
+
+        function triggerSpikePop(isInh, strength) {
+          if (!enabled || hidden || app.paused || !ctx || !master) return;
+          const now = ctx.currentTime;
+          if (now - lastSpikeSound < 0.038) return;
+          lastSpikeSound = now;
+
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          const filt = ctx.createBiquadFilter();
+          osc.type = isInh ? 'triangle' : 'sine';
+          const baseFreq = isInh ? 340 : 620 + (strength || 0.5) * 320;
+          osc.frequency.setValueAtTime(baseFreq, now);
+          osc.frequency.exponentialRampToValueAtTime(
+            baseFreq * 0.42,
+            now + 0.028
+          );
+
+          filt.type = 'bandpass';
+          filt.frequency.value = isInh ? 520 : 1050;
+          filt.Q.value = 2.2;
+
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.linearRampToValueAtTime(0.11, now + 0.003);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.032);
+
+          osc.connect(filt);
+          filt.connect(gain);
+          gain.connect(master);
+          osc.start(now);
+          osc.stop(now + 0.038);
+        }
+
+        function triggerEcgBeep(freq, dur, vol) {
+          if (!enabled || hidden || app.paused || !ctx || !master) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq || 880, now);
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.linearRampToValueAtTime(vol || 0.16, now + 0.006);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + (dur || 0.09));
+          osc.connect(gain);
+          gain.connect(master);
+          osc.start(now);
+          osc.stop(now + (dur || 0.09) + 0.015);
+        }
+
+        function triggerDefibShock() {
+          if (!enabled || hidden || !ctx || !master) return;
+          const now = ctx.currentTime;
+          // Crisp clinical charge whine -> biphasic discharge thump
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(1400, now);
+          osc.frequency.exponentialRampToValueAtTime(95, now + 0.24);
+          const lpf = ctx.createBiquadFilter();
+          lpf.type = 'lowpass';
+          lpf.frequency.setValueAtTime(2200, now);
+          lpf.frequency.exponentialRampToValueAtTime(240, now + 0.24);
+          gain.gain.setValueAtTime(0.24, now);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+          osc.connect(lpf);
+          lpf.connect(gain);
+          gain.connect(master);
+          osc.start(now);
+          osc.stop(now + 0.3);
+        }
+
+        function updateDrone(engine, metricA, metricB) {
+          if (
+            !enabled ||
+            hidden ||
+            !ctx ||
+            !droneOsc1 ||
+            !droneOsc2 ||
+            !droneGain
+          )
+            return;
+          const now = ctx.currentTime;
+          if (engine === 'cortex') {
+            const base =
+              app.cortexPreset === 'sleep'
+                ? 73.4
+                : app.cortexPreset === 'alpha'
+                  ? 110.0
+                  : app.cortexPreset === 'burst'
+                    ? 146.8
+                    : 130.8;
+            droneOsc1.frequency.setTargetAtTime(base, now, 0.15);
+            droneOsc2.frequency.setTargetAtTime(
+              base * (1.5 + clamp(metricA, 0, 1) * 0.04),
+              now,
+              0.15
+            );
+            droneGain.gain.setTargetAtTime(0.032, now, 0.12);
+          } else if (engine === 'cardiac') {
+            const isVf = app.cardiacPreset === 'vf';
+            droneOsc1.frequency.setTargetAtTime(isVf ? 82 : 65.4, now, 0.15);
+            droneOsc2.frequency.setTargetAtTime(isVf ? 116.5 : 98.0, now, 0.15);
+            droneGain.gain.setTargetAtTime(isVf ? 0.042 : 0.016, now, 0.12);
+          } else {
+            // Chimera: consonance scales with Kuramoto order parameter r
+            const r = clamp(metricA || 0.5, 0, 1);
+            const detuneRatio = lerp(1.414, 1.5, r);
+            droneOsc1.frequency.setTargetAtTime(146.83, now, 0.12);
+            droneOsc2.frequency.setTargetAtTime(
+              146.83 * detuneRatio + (1 - r) * 6.5 * Math.sin(metricB || 0),
+              now,
+              0.12
+            );
+            droneGain.gain.setTargetAtTime(0.045, now, 0.12);
+          }
+        }
+
+        return {
+          setEnabled,
+          setHidden,
+          syncGain,
+          triggerSpikePop,
+          triggerEcgBeep,
+          triggerDefibShock,
+          updateDrone
+        };
+      })();
+
+      // =========================================================================
+      // 4. ENGINE 1: Exact Hodgkin–Huxley (1952) RK4 + 160-Neuron Cortical Network
+      //    + Bi–Poo STDP + Real-Time Radix-2 FFT EEG Spectral Analyzer
+      // =========================================================================
+
+      // Exact numerically safe vtrap(x, y) = x / (exp(x/y) - 1) without 0/0 singularity
+      function vtrap(x, y) {
+        const z = x / y;
+        if (Math.abs(z) < 1e-6) {
+          return y * (1.0 - 0.5 * z + (z * z) / 12.0);
+        }
+        return x / (Math.exp(z) - 1.0);
+      }
+
+      const HH_CM = 1.0;
+      const HH_GNA = 120.0;
+      const HH_GK = 36.0;
+      const HH_GL = 0.3;
+      const HH_ENA = 50.0;
+      const HH_EK = -77.0;
+      const HH_EL = -54.387;
+
+      function hhDeriv(V, m, h, n, Iext, out) {
+        const u = V + 65.0;
+        const am = 0.1 * vtrap(25.0 - u, 10.0);
+        const bm = 4.0 * Math.exp(-u / 18.0);
+        const ah = 0.07 * Math.exp(-u / 20.0);
+        const bh = 1.0 / (Math.exp((30.0 - u) / 10.0) + 1.0);
+        const an = 0.01 * vtrap(10.0 - u, 10.0);
+        const bn = 0.125 * Math.exp(-u / 80.0);
+
+        const m3 = m * m * m;
+        const n2 = n * n;
+        const n4 = n2 * n2;
+
+        const INa = HH_GNA * m3 * h * (V - HH_ENA);
+        const IK = HH_GK * n4 * (V - HH_EK);
+        const IL = HH_GL * (V - HH_EL);
+
+        out[0] = (Iext - INa - IK - IL) / HH_CM;
+        out[1] = am * (1.0 - m) - bm * m;
+        out[2] = ah * (1.0 - h) - bh * h;
+        out[3] = an * (1.0 - n) - bn * n;
+      }
+
+      const HH_HIST_LEN = 240;
+      const hhProbe = {
+        V: -65.0,
+        m: 0.052932,
+        h: 0.59612,
+        n: 0.31768,
+        prevV: -65.0,
+        synPulse: 0.0,
+        synDecay: 0.0,
+        peakV: -65.0,
+        troughV: -65.0,
+        spikeFlash: 0.0,
+        tMs: 0.0,
+        k1: new Float64Array(4),
+        k2: new Float64Array(4),
+        k3: new Float64Array(4),
+        k4: new Float64Array(4),
+        histV: new Float32Array(HH_HIST_LEN),
+        histM: new Float32Array(HH_HIST_LEN),
+        histH: new Float32Array(HH_HIST_LEN),
+        histN: new Float32Array(HH_HIST_LEN),
+        histIdx: 0,
+        sampleAccum: 0
+      };
+
+      function resetHHProbe() {
+        const u = 0.0;
+        const am = 0.1 * vtrap(25.0 - u, 10.0);
+        const bm = 4.0;
+        const ah = 0.07;
+        const bh = 1.0 / (Math.exp(3.0) + 1.0);
+        const an = 0.01 * vtrap(10.0 - u, 10.0);
+        const bn = 0.125;
+        hhProbe.V = -65.0;
+        hhProbe.prevV = -65.0;
+        hhProbe.m = am / (am + bm);
+        hhProbe.h = ah / (ah + bh);
+        hhProbe.n = an / (an + bn);
+        hhProbe.synPulse = 0.0;
+        hhProbe.synDecay = 0.0;
+        hhProbe.peakV = -65.0;
+        hhProbe.troughV = -65.0;
+        hhProbe.spikeFlash = 0.0;
+        hhProbe.tMs = 0.0;
+        hhProbe.histIdx = 0;
+        hhProbe.sampleAccum = 0;
+        for (let i = 0; i < HH_HIST_LEN; i++) {
+          hhProbe.histV[i] = hhProbe.V;
+          hhProbe.histM[i] = hhProbe.m;
+          hhProbe.histH[i] = hhProbe.h;
+          hhProbe.histN[i] = hhProbe.n;
+        }
+      }
+
+      function stepHHProbeRK4(dtMs, Iext) {
+        const k1 = hhProbe.k1;
+        const k2 = hhProbe.k2;
+        const k3 = hhProbe.k3;
+        const k4 = hhProbe.k4;
+        const V = hhProbe.V;
+        const m = hhProbe.m;
+        const h = hhProbe.h;
+        const n = hhProbe.n;
+
+        hhDeriv(V, m, h, n, Iext, k1);
+        hhDeriv(
+          V + 0.5 * dtMs * k1[0],
+          m + 0.5 * dtMs * k1[1],
+          h + 0.5 * dtMs * k1[2],
+          n + 0.5 * dtMs * k1[3],
+          Iext,
+          k2
+        );
+        hhDeriv(
+          V + 0.5 * dtMs * k2[0],
+          m + 0.5 * dtMs * k2[1],
+          h + 0.5 * dtMs * k2[2],
+          n + 0.5 * dtMs * k2[3],
+          Iext,
+          k3
+        );
+        hhDeriv(
+          V + dtMs * k3[0],
+          m + dtMs * k3[1],
+          h + dtMs * k3[2],
+          n + dtMs * k3[3],
+          Iext,
+          k4
+        );
+
+        const c = dtMs / 6.0;
+        hhProbe.prevV = V;
+        hhProbe.V = clamp(
+          V + c * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]),
+          -100,
+          70
+        );
+        hhProbe.m = clamp(
+          m + c * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]),
+          0,
+          1
+        );
+        hhProbe.h = clamp(
+          h + c * (k1[2] + 2 * k2[2] + 2 * k3[2] + k4[2]),
+          0,
+          1
+        );
+        hhProbe.n = clamp(
+          n + c * (k1[3] + 2 * k2[3] + 2 * k3[3] + k4[3]),
+          0,
+          1
+        );
+        hhProbe.tMs += dtMs;
+
+        if (hhProbe.V > hhProbe.peakV) hhProbe.peakV = hhProbe.V;
+        if (hhProbe.V < hhProbe.troughV) hhProbe.troughV = hhProbe.V;
+        if (hhProbe.prevV <= 0.0 && hhProbe.V > 0.0) {
+          hhProbe.spikeFlash = 1.0;
+          audioEngine.triggerSpikePop(false, 0.9);
+        }
+      }
+
+      // ---- In-Place Iterative Radix-2 Cooley–Tukey FFT (N = 512) ----
+      const FFT_N = 512;
+      const EEG_FS = 256; // 256 Hz -> 0.5 Hz bin spacing, Nyquist 128 Hz
+      const fftRe = new Float64Array(FFT_N);
+      const fftIm = new Float64Array(FFT_N);
+      const fftHann = new Float64Array(FFT_N);
+      const fftBitRev = new Uint16Array(FFT_N);
+      const fftCos = new Float64Array(FFT_N >> 1);
+      const fftSin = new Float64Array(FFT_N >> 1);
+
+      (function initFFT() {
+        const bits = 9; // log2(512)
+        for (let i = 0; i < FFT_N; i++) {
+          fftHann[i] = 0.5 * (1.0 - Math.cos((TAU * i) / (FFT_N - 1)));
+          let rev = 0;
+          let x = i;
+          for (let b = 0; b < bits; b++) {
+            rev = (rev << 1) | (x & 1);
+            x >>= 1;
+          }
+          fftBitRev[i] = rev;
+        }
+        for (let k = 0; k < FFT_N >> 1; k++) {
+          const ang = (-TAU * k) / FFT_N;
+          fftCos[k] = Math.cos(ang);
+          fftSin[k] = Math.sin(ang);
+        }
+      })();
+
+      function runRadix2FFT(realBuf) {
+        // Mean-subtract + Hann window + bit-reversal permutation
+        let mean = 0;
+        for (let i = 0; i < FFT_N; i++) mean += realBuf[i];
+        mean /= FFT_N;
+
+        for (let i = 0; i < FFT_N; i++) {
+          const j = fftBitRev[i];
+          fftRe[j] = (realBuf[i] - mean) * fftHann[i];
+          fftIm[j] = 0.0;
+        }
+
+        for (let size = 2; size <= FFT_N; size <<= 1) {
+          const half = size >> 1;
+          const step = FFT_N / size;
+          for (let i = 0; i < FFT_N; i += size) {
+            for (let k = 0; k < half; k++) {
+              const twIdx = k * step;
+              const wr = fftCos[twIdx];
+              const wi = fftSin[twIdx];
+              const p = i + k;
+              const q = p + half;
+              const tr = wr * fftRe[q] - wi * fftIm[q];
+              const ti = wr * fftIm[q] + wi * fftRe[q];
+              fftRe[q] = fftRe[p] - tr;
+              fftIm[q] = fftIm[p] - ti;
+              fftRe[p] += tr;
+              fftIm[p] += ti;
+            }
+          }
+        }
+      }
+
+      // ---- 160-Neuron Cortical Connectome (80% Excitatory / 20% Inhibitory) ----
+      const N_NEURONS = 160;
+      const N_EXC = 128;
+      const LAYER_NAMES = ['L1 Mol', 'L2/3 Sup', 'L4 Gran', 'L5/6 Inf'];
+
+      const CORTEX_PRESETS = {
+        gamma: {
+          label: 'Gamma Awake (40 Hz)',
+          pill: 'CORTEX · GAMMA 40Hz',
+          pillClass: '',
+          freqHz: 41.0,
+          waveSpeed: 1.9,
+          driveBase: 14.5,
+          driveMod: 9.2,
+          excGain: 1.18,
+          inhGain: 1.38,
+          noiseAmp: 12.0,
+          stdpRate: 0.055,
+          coherence: 0.34
+        },
+        alpha: {
+          label: 'Alpha Relaxed (10 Hz)',
+          pill: 'CORTEX · ALPHA 10Hz',
+          pillClass: 'good',
+          freqHz: 10.2,
+          waveSpeed: 0.65,
+          driveBase: 10.2,
+          driveMod: 13.5,
+          excGain: 1.25,
+          inhGain: 1.12,
+          noiseAmp: 6.5,
+          stdpRate: 0.048,
+          coherence: 0.78
+        },
+        sleep: {
+          label: 'Slow-Wave Sleep (1.5 Hz)',
+          pill: 'CORTEX · DELTA 1.5Hz',
+          pillClass: 'violet',
+          freqHz: 1.55,
+          waveSpeed: 0.36,
+          driveBase: 4.5,
+          driveMod: 18.5,
+          excGain: 1.42,
+          inhGain: 0.92,
+          noiseAmp: 5.5,
+          stdpRate: 0.042,
+          coherence: 0.92
+        },
+        burst: {
+          label: 'Epileptiform Burst',
+          pill: 'CORTEX · EPILEPTIFORM',
+          pillClass: 'danger',
+          freqHz: 5.8,
+          waveSpeed: 2.6,
+          driveBase: 17.8,
+          driveMod: 14.0,
+          excGain: 2.15,
+          inhGain: 0.28,
+          noiseAmp: 10.5,
+          stdpRate: 0.09,
+          coherence: 0.96
+        }
+      };
+
+      const MAX_PULSES = 1400;
+      const cortex = {
+        neurons: [],
+        synapses: [],
+        pulses: [],
+        pulseCount: 0,
+        ripples: [],
+        probeIdx: 80,
+        simTime: 0,
+        sampleAccum: 0,
+        gabaBoost: 0,
+        lfpRing: new Float32Array(FFT_N),
+        lfpWrite: 0,
+        lfpLinear: new Float32Array(FFT_N),
+        lfpSmoothed: 0,
+        fftTick: 0,
+        bands: new Float32Array(5), // delta, theta, alpha, beta, gamma
+        bandsSmooth: new Float32Array(5),
+        dominantBand: 4,
+        meanRateHz: 0,
+        spikeCounter: 0,
+        rateWindowT: 0,
+        meanStdpDelta: 0
+      };
+
+      for (let i = 0; i < MAX_PULSES; i++) {
+        cortex.pulses.push({
+          active: false,
+          synIdx: 0,
+          t: 0,
+          speed: 1,
+          isInh: false,
+          weight: 1
+        });
+      }
+
+      function buildCorticalNetwork() {
+        const rng = createRng(20260521);
+        cortex.neurons.length = 0;
+        cortex.synapses.length = 0;
+        cortex.ripples.length = 0;
+        for (let i = 0; i < MAX_PULSES; i++) cortex.pulses[i].active = false;
+        cortex.pulseCount = 0;
+        cortex.simTime = 0;
+        cortex.sampleAccum = 0;
+        cortex.gabaBoost = 0;
+        cortex.lfpRing.fill(0);
+        cortex.lfpWrite = 0;
+        cortex.lfpSmoothed = 0;
+        cortex.bands.fill(0);
+        cortex.bandsSmooth.fill(0);
+        cortex.spikeCounter = 0;
+        cortex.rateWindowT = 0;
+
+        // Place 160 neurons organically across 4 cortical laminar bands
+        // Normalized viewport coords: x in [0.06, 0.94], y in [0.16, 0.84]
+        const layerCounts = [16, 52, 40, 52]; // total = 160
+        const layerY = [0.21, 0.38, 0.56, 0.74];
+        const layerSpread = [0.045, 0.068, 0.062, 0.072];
+
+        // Assign inhibitory flags evenly across layers (exact 32 inhibitory = 20%)
+        const isInhFlags = new Uint8Array(N_NEURONS);
+        for (let k = 0; k < 32; k++) {
+          isInhFlags[(k * 5 + 2) % N_NEURONS] = 1;
+        }
+
+        let id = 0;
+        for (let L = 0; L < 4; L++) {
+          const cnt = layerCounts[L];
+          for (let j = 0; j < cnt; j++) {
+            const u = (j + 0.5 + (rng() - 0.5) * 0.65) / cnt;
+            const nx = clamp(0.075 + u * 0.85, 0.065, 0.935);
+            // Gentle cortical gyrus arch across viewport
+            const gyrusArch = -0.048 * Math.sin(u * PI);
+            const ny = clamp(
+              layerY[L] + gyrusArch + (rng() - 0.5) * 2.0 * layerSpread[L],
+              0.145,
+              0.845
+            );
+            const isInh = isInhFlags[id] === 1;
+            cortex.neurons.push({
+              id,
+              layer: L,
+              isInh,
+              nx,
+              ny,
+              // Biophysical normalized membrane state (Izhikevich-like fast spiking + refractory)
+              v: -65.0 + (rng() - 0.5) * 14.0,
+              u: -13.0,
+              excSyn: 0.0,
+              inhSyn: 0.0,
+              injBuf: 0.0,
+              refrac: 0.0,
+              glow: 0.0,
+              lastSpikeT: -10.0,
+              phaseOffset: rng() * TAU,
+              radius: isInh ? 3.9 : L === 3 ? 5.1 : 4.4,
+              outSyns: []
+            });
+            id++;
+          }
+        }
+
+        // Pick a prominent central L5/6 pyramidal neuron as default Hero Probe
+        let bestProbe = 0;
+        let bestDist = 1e9;
+        for (let i = 0; i < N_NEURONS; i++) {
+          const n = cortex.neurons[i];
+          if (n.isInh || n.layer !== 3) continue;
+          const d = Math.hypot(n.nx - 0.48, n.ny - 0.62);
+          if (d < bestDist) {
+            bestDist = d;
+            bestProbe = i;
+          }
+        }
+        cortex.probeIdx = bestProbe;
+
+        // Build curved Bezier axonal-dendritic synapses (laminar + local + long-range)
+        for (let i = 0; i < N_NEURONS; i++) {
+          const pre = cortex.neurons[i];
+          const targetCount = pre.isInh ? 7 : 6;
+          // Rank candidate targets by distance + laminar preference
+          const candidates = [];
+          for (let j = 0; j < N_NEURONS; j++) {
+            if (i === j) continue;
+            const post = cortex.neurons[j];
+            const dx = (post.nx - pre.nx) * 1.65;
+            const dy = post.ny - pre.ny;
+            const dist = Math.hypot(dx, dy);
+            let score = dist + rng() * 0.14;
+            // Canonical cortical microcircuit bias: L4 -> L2/3 -> L5/6 -> L4
+            if (
+              (pre.layer === 2 && post.layer === 1) ||
+              (pre.layer === 1 && post.layer === 3) ||
+              (pre.layer === 3 && post.layer === 2)
+            ) {
+              score *= 0.74;
+            }
+            if (pre.isInh && dist < 0.24) score *= 0.62;
+            candidates.push({j, dist, score});
+          }
+          candidates.sort((a, b) => a.score - b.score);
+
+          // Select nearest local/laminar + 1 graceful long-range commissural axon
+          let added = 0;
+          for (
+            let c = 0;
+            c < candidates.length && added < targetCount - 1;
+            c++
+          ) {
+            const pick = candidates[c];
+            if (pick.dist > 0.36 && added >= 3) break;
+            addSynapse(i, pick.j, pick.dist, rng, false);
+            added++;
+          }
+          if (!pre.isInh && rng() < 0.42) {
+            const farIdx = Math.floor(
+              candidates.length * (0.35 + rng() * 0.45)
+            );
+            const farPick = candidates[Math.min(farIdx, candidates.length - 1)];
+            if (farPick && farPick.dist > 0.24 && farPick.dist < 0.65) {
+              addSynapse(i, farPick.j, farPick.dist, rng, true);
+            }
+          }
+        }
+
+        resetHHProbe();
+        prewarmCortex();
+      }
+
+      function addSynapse(preIdx, postIdx, normDist, rng, isLongRange) {
+        const pre = cortex.neurons[preIdx];
+        const post = cortex.neurons[postIdx];
+        const mx = 0.5 * (pre.nx + post.nx);
+        const my = 0.5 * (pre.ny + post.ny);
+        const dx = post.nx - pre.nx;
+        const dy = post.ny - pre.ny;
+        const len = Math.max(0.001, Math.hypot(dx, dy));
+        const perpX = -dy / len;
+        const perpY = dx / len;
+        const curveSign = rng() < 0.5 ? -1 : 1;
+        const bend =
+          (isLongRange ? 0.08 + rng() * 0.09 : 0.025 + rng() * 0.055) *
+          curveSign;
+        const baseWeight = pre.isInh
+          ? 0.95 + rng() * 0.35
+          : 0.72 + rng() * 0.45;
+        const synIdx = cortex.synapses.length;
+        cortex.synapses.push({
+          pre: preIdx,
+          post: postIdx,
+          isInh: pre.isInh,
+          cx: mx + perpX * bend,
+          cy: my + perpY * bend,
+          length: Math.max(0.04, normDist),
+          weight: baseWeight,
+          baseWeight,
+          activity: 0,
+          stdpGlow: 0,
+          isLongRange
+        });
+        pre.outSyns.push(synIdx);
+      }
+
+      function spawnAxonPulse(synIdx) {
+        const syn = cortex.synapses[synIdx];
+        for (let i = 0; i < MAX_PULSES; i++) {
+          const p = cortex.pulses[i];
+          if (!p.active) {
+            p.active = true;
+            p.synIdx = synIdx;
+            p.t = 0.0;
+            // Finite axonal conduction velocity (visualized gracefully over ~140-360ms)
+            p.speed =
+              (syn.isInh ? 1.55 : 1.25) / clamp(syn.length * 2.2, 0.22, 1.15);
+            p.isInh = syn.isInh;
+            p.weight = syn.weight;
+            cortex.pulseCount++;
+            return;
+          }
+        }
+      }
+
+      function applySTDP(syn, nowT) {
+        const preset = CORTEX_PRESETS[app.cortexPreset];
+        const post = cortex.neurons[syn.post];
+        // Pre arrived at nowT; compare with post's most recent spike
+        const dt = nowT - post.lastSpikeT; // positive if post fired BEFORE pre arrived -> LTD
+        if (dt > 0.002 && dt < 0.08) {
+          const dw = -preset.stdpRate * 0.82 * Math.exp(-dt / 0.025);
+          syn.weight = clamp(syn.weight + dw, 0.25, 2.15);
+        }
+      }
+
+      function applyPostSTDP(postNeuron, nowT) {
+        // Post fired at nowT: strengthen any incoming synapse whose pulse just arrived (LTP)
+        const preset = CORTEX_PRESETS[app.cortexPreset];
+        for (let i = 0; i < cortex.synapses.length; i++) {
+          const syn = cortex.synapses[i];
+          if (syn.post !== postNeuron.id || syn.isInh) continue;
+          if (syn.activity > 0.25) {
+            const dw = preset.stdpRate * syn.activity;
+            syn.weight = clamp(syn.weight + dw, 0.25, 2.15);
+            syn.stdpGlow = Math.min(1.0, syn.stdpGlow + 0.55);
+          }
+        }
+      }
+
+      function fireCorticalNeuron(n, nowT) {
+        n.v = 32.0;
+        n.u += n.isInh ? 2.5 : 8.0;
+        n.refrac = n.isInh ? 0.012 : 0.018;
+        n.glow = 1.0;
+        n.lastSpikeT = nowT;
+        cortex.spikeCounter++;
+
+        // Causal LTP on recently active incoming excitatory synapses
+        applyPostSTDP(n, nowT);
+
+        // Emit finite-conduction-velocity axonal action potentials
+        const outs = n.outSyns;
+        for (let k = 0; k < outs.length; k++) {
+          spawnAxonPulse(outs[k]);
+        }
+
+        // Couple directly to Exact RK4 Hodgkin-Huxley Hero Probe if this is the probed neuron!
+        if (n.id === cortex.probeIdx) {
+          hhProbe.synPulse = Math.min(40.0, hhProbe.synPulse + 22.0);
+        } else if (Math.random() < 0.03) {
+          audioEngine.triggerSpikePop(n.isInh, 0.35);
+        }
+      }
+
+      function injectCorticalStimulus(
+        nx,
+        ny,
+        radiusNorm,
+        strength,
+        emitRipple
+      ) {
+        let hitCount = 0;
+        for (let i = 0; i < N_NEURONS; i++) {
+          const n = cortex.neurons[i];
+          const d = Math.hypot((n.nx - nx) * (vw / Math.max(1, vh)), n.ny - ny);
+          if (d < radiusNorm) {
+            const falloff = 1.0 - d / radiusNorm;
+            n.injBuf += strength * falloff * falloff;
+            hitCount++;
+            if (n.id === cortex.probeIdx) {
+              hhProbe.synPulse = Math.min(
+                45.0,
+                hhProbe.synPulse + strength * 0.9
+              );
+            }
+          }
+        }
+        if (emitRipple) {
+          cortex.ripples.push({
+            nx,
+            ny,
+            r: 0,
+            maxR: radiusNorm * vh * 1.15,
+            alpha: 0.9,
+            color: 'cyan'
+          });
+        }
+        return hitCount;
+      }
+
+      function triggerGabaDampen() {
+        cortex.gabaBoost = 1.0;
+        for (let i = 0; i < N_NEURONS; i++) {
+          const n = cortex.neurons[i];
+          n.inhSyn += 26.0;
+          n.excSyn *= 0.35;
+          if (n.isInh) {
+            n.glow = Math.max(n.glow, 0.85);
+          }
+        }
+        cortex.ripples.push({
+          nx: 0.5,
+          ny: 0.5,
+          r: 10,
+          maxR: Math.hypot(vw, vh) * 0.55,
+          alpha: 0.85,
+          color: 'violet'
+        });
+        if (app.cortexPreset === 'burst') {
+          app.cortexPreset = 'alpha';
+          syncDockUI();
+          saveState();
+        }
+      }
+
+      function stepCortexFixed(dtFixed) {
+        const preset = CORTEX_PRESETS[app.cortexPreset];
+        cortex.simTime += dtFixed;
+        const t = cortex.simTime;
+
+        if (cortex.gabaBoost > 0) {
+          cortex.gabaBoost = Math.max(0, cortex.gabaBoost - dtFixed * 0.45);
+        }
+
+        const gabaFactor = preset.inhGain + cortex.gabaBoost * 2.4;
+        const excDecay = Math.exp(-dtFixed / 0.012);
+        const inhDecay = Math.exp(-dtFixed / 0.024);
+        const synActDecay = Math.exp(-dtFixed / 0.16);
+
+        // Advance traveling axonal action potential pulses
+        for (let i = 0; i < MAX_PULSES; i++) {
+          const p = cortex.pulses[i];
+          if (!p.active) continue;
+          p.t += dtFixed * p.speed;
+          const syn = cortex.synapses[p.synIdx];
+          syn.activity = Math.max(syn.activity, 0.85);
+          if (p.t >= 1.0) {
+            p.active = false;
+            cortex.pulseCount--;
+            const post = cortex.neurons[syn.post];
+            if (p.isInh) {
+              post.inhSyn += 15.0 * p.weight * gabaFactor;
+            } else {
+              post.excSyn += 16.5 * p.weight * preset.excGain;
+              applySTDP(syn, t);
+            }
+          }
+        }
+
+        // Decay synaptic visual glow & gently homeostatically regularize STDP weights
+        let stdpSum = 0;
+        let excSynCount = 0;
+        for (let i = 0; i < cortex.synapses.length; i++) {
+          const syn = cortex.synapses[i];
+          syn.activity *= synActDecay;
+          syn.stdpGlow *= 0.985;
+          if (!syn.isInh) {
+            syn.weight += (syn.baseWeight - syn.weight) * dtFixed * 0.025;
+            stdpSum += (syn.weight - syn.baseWeight) / syn.baseWeight;
+            excSynCount++;
+          }
+        }
+        cortex.meanStdpDelta =
+          excSynCount > 0 ? (stdpSum / excSynCount) * 100 : 0;
+
+        // Thalamic / neuromodulatory spatial wave drive & neuron integration
+        let lfpExcSum = 0;
+        let lfpInhSum = 0;
+        let lfpWeightSum = 1e-6;
+        const probeN = cortex.neurons[cortex.probeIdx] || cortex.neurons[0];
+        const probeX = probeN ? probeN.nx : 0.5;
+        const probeY = probeN ? probeN.ny : 0.5;
+        const omega = TAU * preset.freqHz;
+        const dtMs = dtFixed * 1000.0;
+
+        for (let i = 0; i < N_NEURONS; i++) {
+          const n = cortex.neurons[i];
+          n.excSyn *= excDecay;
+          n.inhSyn *= inhDecay;
+          n.glow = Math.max(0, n.glow - dtFixed * 3.1);
+
+          // Spatiotemporal cortical rhythm wave (sweeping traveling wave in Alpha/Sleep, local PING ripples in Gamma)
+          let phaseWave;
+          if (app.cortexPreset === 'sleep') {
+            const w = Math.sin(omega * t - n.nx * 2.2);
+            // Sharp UP-state plateau / quiet DOWN-state trough
+            phaseWave = w > 0.25 ? Math.pow((w - 0.25) / 0.75, 0.65) : -0.75;
+          } else if (app.cortexPreset === 'alpha') {
+            phaseWave = Math.sin(omega * t - n.nx * 4.4 + n.ny * 1.1);
+          } else if (app.cortexPreset === 'burst') {
+            const env = 0.5 + 0.5 * Math.sin(TAU * 1.15 * t);
+            phaseWave =
+              env > 0.35 ? 1.15 * Math.sin(omega * t - n.nx * 1.2) + 0.5 : -0.5;
+          } else {
+            // Gamma Awake: localized PING 41 Hz columnar oscillations
+            phaseWave =
+              0.82 * Math.sin(omega * t - n.nx * 4.2 + n.phaseOffset * 0.22) +
+              0.18 * Math.sin(TAU * 22.0 * t + n.ny * 3.0);
+          }
+
+          const noise = (Math.random() - 0.5) * 2.0 * preset.noiseAmp;
+          const userDrive =
+            i === cortex.probeIdx ? app.iInj * 0.55 : app.iInj * 0.14;
+          const I_total =
+            preset.driveBase +
+            preset.driveMod * phaseWave +
+            n.excSyn -
+            n.inhSyn +
+            n.injBuf +
+            userDrive +
+            noise;
+          n.injBuf *= 0.82;
+
+          // Contribute dipole current to local extracellular LFP (Gaussian kernel around microelectrode!)
+          if (!n.isInh) {
+            const d2 =
+              (n.nx - probeX) * (n.nx - probeX) +
+              (n.ny - probeY) * (n.ny - probeY);
+            const wCol = Math.exp(-d2 / 0.032);
+            lfpExcSum += wCol * (n.excSyn + preset.driveMod * phaseWave * 0.62);
+            lfpInhSum += wCol * n.inhSyn;
+            lfpWeightSum += wCol;
+          }
+
+          if (n.refrac > 0) {
+            n.refrac -= dtFixed;
+            n.v = lerp(n.v, -68.0, 0.32);
+          } else {
+            // Fast biophysical spiking dynamics (Izhikevich 2003 RS/FS scaled to ms)
+            const a = n.isInh ? 0.1 : 0.02;
+            const b = 0.2;
+            const subSteps = 2;
+            const h = (dtMs / subSteps) * 0.45;
+            for (let s = 0; s < subSteps; s++) {
+              const dv = 0.04 * n.v * n.v + 5.0 * n.v + 140.0 - n.u + I_total;
+              const du = a * (b * n.v - n.u);
+              n.v = clamp(n.v + h * dv, -90, 45);
+              n.u = clamp(n.u + h * du, -40, 40);
+            }
+            if (n.v >= 28.0) {
+              fireCorticalNeuron(n, t);
+            }
+          }
+        }
+
+        // Record Synthetic Extracellular Local Field Potential (LFP/EEG) at exact 256 Hz (full 0.5-80 Hz bandwidth!)
+        const rawLfp = (lfpExcSum - 0.72 * lfpInhSum) / lfpWeightSum;
+        cortex.lfpSmoothed = lerp(cortex.lfpSmoothed, rawLfp, 0.82);
+        cortex.lfpRing[cortex.lfpWrite] = cortex.lfpSmoothed;
+        cortex.lfpWrite = (cortex.lfpWrite + 1) & (FFT_N - 1);
+
+        // Update mean network firing rate every 0.45 s
+        cortex.rateWindowT += dtFixed;
+        if (cortex.rateWindowT >= 0.45) {
+          const instHz = cortex.spikeCounter / (N_NEURONS * cortex.rateWindowT);
+          cortex.meanRateHz = lerp(cortex.meanRateHz || instHz, instHz, 0.4);
+          cortex.spikeCounter = 0;
+          cortex.rateWindowT = 0;
+        }
+
+        // Compute Radix-2 FFT PSD every 8 samples (32 Hz update rate)
+        cortex.fftTick = (cortex.fftTick + 1) & 7;
+        if (cortex.fftTick === 0) {
+          computeEegBands();
+        }
+      }
+
+      function computeEegBands() {
+        for (let i = 0; i < FFT_N; i++) {
+          cortex.lfpLinear[i] =
+            cortex.lfpRing[(cortex.lfpWrite + i) & (FFT_N - 1)];
+        }
+        runRadix2FFT(cortex.lfpLinear);
+
+        // Bin frequency = k * (256 / 512) = 0.5 * k Hz
+        const ranges = [
+          [1, 8], // delta: 0.5 - 4 Hz
+          [8, 16], // theta: 4 - 8 Hz
+          [16, 26], // alpha: 8 - 13 Hz
+          [26, 60], // beta: 13 - 30 Hz
+          [60, 160] // gamma: 30 - 80 Hz
+        ];
+        let total = 1e-9;
+        for (let b = 0; b < 5; b++) {
+          let sum = 0;
+          const lo = ranges[b][0];
+          const hi = ranges[b][1];
+          for (let k = lo; k < hi; k++) {
+            const p = fftRe[k] * fftRe[k] + fftIm[k] * fftIm[k];
+            sum += p;
+          }
+          // Integrated RMS band power across clinical frequency band
+          const bandAmp = Math.sqrt(sum);
+          cortex.bands[b] = bandAmp;
+          total += bandAmp;
+        }
+        let maxV = -1;
+        let dom = 0;
+        for (let b = 0; b < 5; b++) {
+          const norm = cortex.bands[b] / total;
+          cortex.bandsSmooth[b] = lerp(cortex.bandsSmooth[b], norm, 0.24);
+          if (cortex.bandsSmooth[b] > maxV) {
+            maxV = cortex.bandsSmooth[b];
+            dom = b;
+          }
+        }
+        cortex.dominantBand = dom;
+      }
+
+      function stepHHVisual(dtWall) {
+        // Advance Exact RK4 Hodgkin-Huxley Hero Probe at crisp oscilloscope sweep speed
+        // 32 ms of biological axon time per wall-clock second -> crystal-clear action potential waveform!
+        const bioMs = dtWall * 34.0;
+        const hMs = 0.025;
+        const steps = Math.min(90, Math.max(1, Math.round(bioMs / hMs)));
+        const probed = cortex.neurons[cortex.probeIdx];
+
+        for (let s = 0; s < steps; s++) {
+          hhProbe.synPulse *= 0.965;
+          const synFeed =
+            hhProbe.synPulse +
+            (probed
+              ? clamp((probed.excSyn - probed.inhSyn) * 0.28, -8, 18)
+              : 0);
+          const Iext = app.iInj + synFeed;
+          stepHHProbeRK4(hMs, Iext);
+
+          hhProbe.sampleAccum += hMs;
+          if (hhProbe.sampleAccum >= 0.22) {
+            hhProbe.sampleAccum -= 0.22;
+            const idx = hhProbe.histIdx;
+            hhProbe.histV[idx] = hhProbe.V;
+            hhProbe.histM[idx] = hhProbe.m;
+            hhProbe.histH[idx] = hhProbe.h;
+            hhProbe.histN[idx] = hhProbe.n;
+            hhProbe.histIdx = (idx + 1) % HH_HIST_LEN;
+          }
+        }
+        hhProbe.spikeFlash = Math.max(0, hhProbe.spikeFlash - dtWall * 2.8);
+      }
+
+      function prewarmCortex() {
+        const dtFixed = 1.0 / EEG_FS;
+        for (let i = 0; i < 320; i++) {
+          stepCortexFixed(dtFixed);
+        }
+        // Pre-fill HH scope with one clean action potential & resting recovery
+        for (let i = 0; i < 160; i++) {
+          stepHHVisual(0.016);
+        }
+        computeEegBands();
+      }
+
+      function updateCortex(dt) {
+        const motionScale = REDUCED_MOTION ? 0.45 : 1.0;
+        const effDt = dt * motionScale;
+
+        // Subtle wallpaper-pointer stimulation when embedded behind writeups
+        if (pointer.wallActive > 0.05 && wpMode === 'hidden') {
+          injectCorticalStimulus(
+            pointer.wallX,
+            pointer.wallY,
+            0.11,
+            2.2,
+            false
+          );
+        }
+
+        // Continuous pointer drag stimulation when interactive
+        if (pointer.down && (wpMode === 'shown' || wpMode === 'bare')) {
+          injectCorticalStimulus(
+            pointer.x,
+            pointer.y,
+            0.14,
+            10.0 + app.iInj * 0.7,
+            false
+          );
+        }
+
+        // Advance cortical connectome at exact 256 Hz fixed timestep
+        const dtFixed = 1.0 / EEG_FS;
+        cortex.sampleAccum = Math.min(cortex.sampleAccum + effDt, 0.05);
+        while (cortex.sampleAccum >= dtFixed) {
+          cortex.sampleAccum -= dtFixed;
+          stepCortexFixed(dtFixed);
+        }
+
+        // Advance Exact RK4 Hodgkin-Huxley Hero Probe
+        stepHHVisual(effDt);
+
+        // Update ripples
+        for (let i = cortex.ripples.length - 1; i >= 0; i--) {
+          const rp = cortex.ripples[i];
+          rp.r += effDt * (rp.color === 'violet' ? 560 : 280);
+          rp.alpha -= effDt * 1.45;
+          if (rp.alpha <= 0.01 || rp.r >= rp.maxR) {
+            cortex.ripples.splice(i, 1);
+          }
+        }
+      }
+
+      function renderCortex(ctx) {
+        // Deep bioluminescent neural imaging backdrop
+        const bgGrad = ctx.createRadialGradient(
+          vw * 0.5,
+          vh * 0.48,
+          Math.min(vw, vh) * 0.06,
+          vw * 0.5,
+          vh * 0.5,
+          Math.max(vw, vh) * 0.72
+        );
+        bgGrad.addColorStop(0, '#071124');
+        bgGrad.addColorStop(0.55, '#040814');
+        bgGrad.addColorStop(1, '#02040a');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, vw, vh);
+
+        // Subtle cortical laminar depth guides
+        ctx.save();
+        const layerYs = [0.21, 0.38, 0.56, 0.74];
+        ctx.lineWidth = 1;
+        for (let L = 0; L < 4; L++) {
+          const yBase = layerYs[L] * vh;
+          ctx.beginPath();
+          ctx.moveTo(vw * 0.05, yBase);
+          ctx.quadraticCurveTo(vw * 0.5, yBase - vh * 0.048, vw * 0.95, yBase);
+          ctx.strokeStyle = 'rgba(120, 178, 255, 0.045)';
+          ctx.stroke();
+
+          if (wpMode === 'shown') {
+            ctx.font = '600 9.5px ' + getMonoFont();
+            ctx.fillStyle = 'rgba(148, 184, 232, 0.26)';
+            ctx.fillText(LAYER_NAMES[L], 24, yBase + 3);
+          }
+        }
+        ctx.restore();
+
+        // 1. Curved Bezier Axons & Dendrites (modulated by live STDP synaptic weight!)
+        ctx.save();
+        ctx.lineCap = 'round';
+        for (let i = 0; i < cortex.synapses.length; i++) {
+          const syn = cortex.synapses[i];
+          const pre = cortex.neurons[syn.pre];
+          const post = cortex.neurons[syn.post];
+          const x0 = pre.nx * vw;
+          const y0 = pre.ny * vh;
+          const cx = syn.cx * vw;
+          const cy = syn.cy * vh;
+          const x1 = post.nx * vw;
+          const y1 = post.ny * vh;
+
+          const stdpBoost = clamp((syn.weight - 0.7) * 0.65, 0, 1);
+          const act = syn.activity;
+          const alpha =
+            (syn.isLongRange ? 0.045 : 0.068) +
+            stdpBoost * 0.14 +
+            act * 0.32 +
+            syn.stdpGlow * 0.22;
+
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.quadraticCurveTo(cx, cy, x1, y1);
+          ctx.lineWidth = 0.65 + stdpBoost * 1.05 + act * 1.1;
+          if (syn.isInh) {
+            ctx.strokeStyle =
+              'rgba(196, 122, 255, ' + clamp(alpha * 0.9, 0.03, 0.65) + ')';
+          } else if (stdpBoost > 0.35 || syn.stdpGlow > 0.2) {
+            // Strengthened Hebbian LTP tracts shine cyan-gold!
+            const gMix = clamp(stdpBoost * 0.8 + syn.stdpGlow * 0.5, 0, 1);
+            const r = Math.round(lerp(66, 251, gMix));
+            const g = Math.round(lerp(200, 212, gMix));
+            const b = Math.round(lerp(255, 118, gMix));
+            ctx.strokeStyle =
+              'rgba(' +
+              r +
+              ',' +
+              g +
+              ',' +
+              b +
+              ',' +
+              clamp(alpha, 0.04, 0.78) +
+              ')';
+          } else {
+            ctx.strokeStyle =
+              'rgba(66, 206, 255, ' + clamp(alpha, 0.04, 0.65) + ')';
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // 2. Propagating Action Potential Wave Packets along Exact Bezier Axons
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < MAX_PULSES; i++) {
+          const p = cortex.pulses[i];
+          if (!p.active) continue;
+          const syn = cortex.synapses[p.synIdx];
+          const pre = cortex.neurons[syn.pre];
+          const post = cortex.neurons[syn.post];
+
+          const x0 = pre.nx * vw;
+          const y0 = pre.ny * vh;
+          const cx = syn.cx * vw;
+          const cy = syn.cy * vh;
+          const x1 = post.nx * vw;
+          const y1 = post.ny * vh;
+
+          const t = clamp(p.t, 0, 1);
+          const mt = 1 - t;
+          const px = mt * mt * x0 + 2 * mt * t * cx + t * t * x1;
+          const py = mt * mt * y0 + 2 * mt * t * cy + t * t * y1;
+
+          // Trailing luminous comet tail along Bezier curve
+          const tTail = Math.max(0, t - 0.14);
+          const mtt = 1 - tTail;
+          const tx = mtt * mtt * x0 + 2 * mtt * tTail * cx + tTail * tTail * x1;
+          const ty = mtt * mtt * y0 + 2 * mtt * tTail * cy + tTail * tTail * y1;
+
+          ctx.beginPath();
+          ctx.moveTo(tx, ty);
+          ctx.lineTo(px, py);
+          ctx.lineWidth = p.isInh ? 2.1 : 2.35;
+          ctx.strokeStyle = p.isInh
+            ? 'rgba(251, 113, 133, 0.72)'
+            : 'rgba(253, 224, 114, 0.82)';
+          ctx.stroke();
+
+          // Bright spike head halo
+          const rGlow = p.isInh ? 5.2 : 6.0;
+          const g = ctx.createRadialGradient(px, py, 0.4, px, py, rGlow);
+          if (p.isInh) {
+            g.addColorStop(0, 'rgba(255, 224, 240, 0.95)');
+            g.addColorStop(0.42, 'rgba(244, 63, 94, 0.65)');
+            g.addColorStop(1, 'rgba(192, 132, 252, 0)');
+          } else {
+            g.addColorStop(0, 'rgba(255, 252, 232, 0.98)');
+            g.addColorStop(0.38, 'rgba(251, 191, 36, 0.72)');
+            g.addColorStop(0.7, 'rgba(56, 232, 255, 0.28)');
+            g.addColorStop(1, 'rgba(56, 232, 255, 0)');
+          }
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(px, py, rGlow, 0, TAU);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // 3. Cortical Somata (128 Excitatory Pyramidal + 32 Inhibitory GABAergic)
+        ctx.save();
+        for (let i = 0; i < N_NEURONS; i++) {
+          const n = cortex.neurons[i];
+          const x = n.nx * vw;
+          const y = n.ny * vh;
+          const gl = n.glow;
+          const rad = n.radius + gl * 2.4;
+
+          // Bioluminescent synaptic halo
+          const haloR = rad * (2.6 + gl * 3.8);
+          const hg = ctx.createRadialGradient(x, y, rad * 0.2, x, y, haloR);
+          if (n.isInh) {
+            hg.addColorStop(
+              0,
+              gl > 0.25
+                ? 'rgba(255, 192, 214, ' + (0.55 + gl * 0.4) + ')'
+                : 'rgba(192, 132, 252, 0.38)'
+            );
+            hg.addColorStop(
+              0.45,
+              'rgba(244, 63, 94, ' + (0.08 + gl * 0.34) + ')'
+            );
+            hg.addColorStop(1, 'rgba(147, 51, 234, 0)');
+          } else {
+            hg.addColorStop(
+              0,
+              gl > 0.25
+                ? 'rgba(255, 248, 214, ' + (0.62 + gl * 0.36) + ')'
+                : 'rgba(56, 232, 255, 0.38)'
+            );
+            hg.addColorStop(
+              0.45,
+              gl > 0.25
+                ? 'rgba(251, 191, 36, ' + (0.12 + gl * 0.36) + ')'
+                : 'rgba(56, 232, 255, 0.14)'
+            );
+            hg.addColorStop(1, 'rgba(14, 165, 233, 0)');
+          }
+          ctx.fillStyle = hg;
+          ctx.beginPath();
+          ctx.arc(x, y, haloR, 0, TAU);
+          ctx.fill();
+
+          // Soma body (pyramidal triangle-teardrop for Excitatory, crisp circle for GABAergic)
+          ctx.beginPath();
+          if (n.isInh) {
+            ctx.arc(x, y, rad, 0, TAU);
+            ctx.fillStyle =
+              gl > 0.3
+                ? 'rgb(255, ' +
+                  Math.round(135 + gl * 95) +
+                  ', ' +
+                  Math.round(170 + gl * 70) +
+                  ')'
+                : '#b774fc';
+          } else {
+            // Classic pyramidal neuron silhouette pointing toward pial surface (L1)
+            ctx.moveTo(x, y - rad * 1.25);
+            ctx.lineTo(x + rad * 1.05, y + rad * 0.9);
+            ctx.lineTo(x - rad * 1.05, y + rad * 0.9);
+            ctx.closePath();
+            ctx.fillStyle =
+              gl > 0.3
+                ? 'rgb(255, ' +
+                  Math.round(215 + gl * 38) +
+                  ', ' +
+                  Math.round(120 + gl * 125) +
+                  ')'
+                : '#38e8ff';
+          }
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // 4. Stimulus & GABA Dampen Ripples
+        if (cortex.ripples.length > 0) {
+          ctx.save();
+          for (let i = 0; i < cortex.ripples.length; i++) {
+            const rp = cortex.ripples[i];
+            ctx.beginPath();
+            ctx.arc(rp.nx * vw, rp.ny * vh, rp.r, 0, TAU);
+            ctx.lineWidth = rp.color === 'violet' ? 2.4 : 1.6;
+            ctx.strokeStyle =
+              rp.color === 'violet'
+                ? 'rgba(192, 132, 252, ' + clamp(rp.alpha, 0, 0.7) + ')'
+                : 'rgba(56, 232, 255, ' + clamp(rp.alpha, 0, 0.75) + ')';
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // 5. Hodgkin–Huxley Microelectrode Probe Reticle on Hero Neuron
+        const probe = cortex.neurons[cortex.probeIdx];
+        if (probe) {
+          const px = probe.nx * vw;
+          const py = probe.ny * vh;
+          const pulseR = 14 + hhProbe.spikeFlash * 9;
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(px, py, pulseR, 0, TAU);
+          ctx.lineWidth = 1.4;
+          ctx.strokeStyle =
+            hhProbe.V > 0
+              ? 'rgba(254, 240, 138, 0.92)'
+              : 'rgba(56, 232, 255, 0.72)';
+          ctx.stroke();
+
+          if (wpMode === 'shown') {
+            // Fine glass patch-clamp micropipette indicator & floating voltage readout
+            ctx.beginPath();
+            ctx.moveTo(px + 9, py - 9);
+            ctx.lineTo(px + 28, py - 24);
+            ctx.lineTo(px + 33, py - 19);
+            ctx.lineTo(px + 11, py - 7);
+            ctx.closePath();
+            ctx.fillStyle = 'rgba(186, 230, 253, 0.18)';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(186, 230, 253, 0.65)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+
+            const tag =
+              'HH #' +
+              probe.id +
+              '  ' +
+              (hhProbe.V >= 0 ? '+' : '') +
+              hhProbe.V.toFixed(1) +
+              ' mV';
+            ctx.font = '600 10.5px ' + getMonoFont();
+            const tw = ctx.measureText(tag).width + 12;
+            const bx = clamp(px + 24, 12, vw - tw - 12);
+            const by = clamp(py - 42, 74, vh - 86);
+            roundRectPath(ctx, bx, by, tw, 20, 6);
+            ctx.fillStyle = 'rgba(7, 12, 24, 0.82)';
+            ctx.fill();
+            ctx.strokeStyle =
+              hhProbe.V > 0
+                ? 'rgba(251, 191, 36, 0.65)'
+                : 'rgba(56, 232, 255, 0.42)';
+            ctx.stroke();
+            ctx.fillStyle = hhProbe.V > 0 ? '#fde68a' : '#7dd3fc';
+            ctx.fillText(tag, bx + 6, by + 13.5);
+          }
+          ctx.restore();
+        }
+
+        // Hover target ring
+        if (
+          pointer.hoverNeuron >= 0 &&
+          pointer.hoverNeuron !== cortex.probeIdx &&
+          wpMode === 'shown'
+        ) {
+          const hn = cortex.neurons[pointer.hoverNeuron];
+          if (hn) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(hn.nx * vw, hn.ny * vh, 12, 0, TAU);
+            ctx.setLineDash([3, 3]);
+            ctx.strokeStyle = 'rgba(241, 245, 249, 0.65)';
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+      }
+
+      // =========================================================================
+      // 5. ENGINE 2: WebGL2 Aliev–Panfilov (1996) Cardiac Spiral Wave PDE Solver
+      //    + RGBA16F -> RGBA32F -> RGBA8 Probe + Canvas2D CPU Fallback
+      //    + Stall-Free Clinical Lead-II ECG Strip + 200J Defibrillation
+      // =========================================================================
+      const CARDIAC_W = 384;
+      const CARDIAC_H = 216;
+      const CARDIAC_CPU_W = 160;
+      const CARDIAC_CPU_H = 90;
+
+      const CARDIAC_PRESETS = {
+        spiral: {
+          label: 'S1–S2 Spiral (VT)',
+          pill: 'CARDIAC · S1–S2 VT',
+          pillClass: 'warn',
+          rhythm: 'Monomorphic VT',
+          bpm: 242,
+          apd: '184 ms · 0.58 m/s'
+        },
+        sinus: {
+          label: 'Sinus Rhythm (72 BPM)',
+          pill: 'CARDIAC · SINUS 72',
+          pillClass: 'good',
+          rhythm: 'Normal Sinus',
+          bpm: 72,
+          apd: '268 ms · 0.72 m/s'
+        },
+        vf: {
+          label: 'Fibrillation (VF)',
+          pill: 'CARDIAC · FIBRILLATION',
+          pillClass: 'danger',
+          rhythm: 'Ventricular Fib',
+          bpm: 0,
+          apd: 'Chaotic · Breakup'
+        }
+      };
+
+      const ECG_LEN = 260;
+      const cardiac = {
+        gl: null,
+        ready: false,
+        useBytePack: false,
+        fboFormatName: 'CPU-2D',
+        progInit: null,
+        progStep: null,
+        progRender: null,
+        uLoc: null,
+        vao: null,
+        tex: [null, null],
+        fbo: [null, null],
+        ping: 0,
+        simTime: 0,
+        saTimer: 0,
+        paceFlash: 0,
+        defibFlash: 0,
+        defibCooldown: 0,
+        defibShockFrames: 0,
+        catheterX: -1,
+        catheterY: -1,
+        catheterActive: 0,
+        ectopicPulse: 0,
+        ecgPhase: 0,
+        ecgLastR: false,
+        ecgHist: new Float32Array(ECG_LEN),
+        ecgIdx: 0,
+        ecgSampleAccum: 0,
+        // CPU fallback arrays (used only if WebGL2 unavailable)
+        cpuU: null,
+        cpuV: null,
+        cpuU2: null,
+        cpuV2: null,
+        cpuImg: null,
+        cpuOff: null,
+        cpuOffCtx: null
+      };
+
+      const VERT_FSQ = `#version 300 es
+precision highp float;
+const vec2 POS[3] = vec2[3](
+  vec2(-1.0, -1.0),
+  vec2( 3.0, -1.0),
+  vec2(-1.0,  3.0)
+);
+out vec2 vUv;
+void main() {
+  vec2 p = POS[gl_VertexID];
+  vUv = p * 0.5 + 0.5;
+  gl_Position = vec4(p, 0.0, 1.0);
+}`;
+
+      // GPU Initializer shader (Sinus, S1-S2 Cross-Field Spiral, or Multi-Rotor VF)
+      const FRAG_CARDIAC_INIT = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 outState;
+uniform int uMode; // 0=spiral, 1=sinus, 2=vf
+uniform float uBytePack;
+
+void main() {
+  float u = 0.0;
+  float v = 0.0;
+  if (uMode == 0) {
+    // Matched-wavelength Archimedean spiral arm with trailing refractory tail
+    // (Aliev-Panfilov k=8, a=0.15 natural spiral wavelength ~ 0.34 UV units)
+    vec2 p = (vUv - vec2(0.47, 0.50)) * vec2(1.78, 1.0);
+    // Slight anisotropic stretch matching fiber conductivity D_par=1.0, D_perp=0.45
+    float ca = cos(-0.34), sa = sin(-0.34);
+    vec2 pa = vec2(p.x * ca - p.y * sa, (p.x * sa + p.y * ca) * 1.38);
+    float r = length(pa);
+    float ang = atan(pa.y, pa.x);
+    float ph = fract((ang - r * 14.5) / 6.2831853);
+    float core = smoothstep(0.025, 0.09, r);
+    // Sharp depolarized action-potential front followed by smooth refractory recovery wave
+    u = core * smoothstep(0.0, 0.04, ph) * (1.0 - smoothstep(0.22, 0.34, ph)) * 0.96;
+    v = core * smoothstep(0.14, 0.34, ph) * (1.0 - smoothstep(0.46, 0.86, ph)) * 2.15;
+  } else if (uMode == 1) {
+    // Sinus Rhythm: initial SA-node pacemaker wave near upper-left
+    float d = length((vUv - vec2(0.08, 0.82)) * vec2(1.78, 1.0));
+    if (d < 0.14) u = 0.94;
+  } else {
+    // Multi-rotor staggered Archimedean spiral wavelets for Ventricular Fibrillation
+    vec2 c1 = (vUv - vec2(0.28, 0.60)) * vec2(1.78, 1.0);
+    vec2 c2 = (vUv - vec2(0.56, 0.36)) * vec2(1.78, 1.0);
+    vec2 c3 = (vUv - vec2(0.74, 0.68)) * vec2(1.78, 1.0);
+    float ph1 = fract((atan(c1.y, c1.x) - length(c1) * 18.0) / 6.2831853);
+    float ph2 = fract((-atan(c2.y, c2.x) - length(c2) * 19.5 + 1.4) / 6.2831853);
+    float ph3 = fract((atan(c3.y, c3.x) - length(c3) * 17.5 + 3.1) / 6.2831853);
+    float w1 = exp(-dot(c1, c1) * 4.5);
+    float w2 = exp(-dot(c2, c2) * 4.5);
+    float w3 = exp(-dot(c3, c3) * 4.5);
+    float u1 = smoothstep(0.02, 0.07, length(c1)) * smoothstep(0.0, 0.05, ph1) * (1.0 - smoothstep(0.20, 0.32, ph1));
+    float u2 = smoothstep(0.02, 0.07, length(c2)) * smoothstep(0.0, 0.05, ph2) * (1.0 - smoothstep(0.20, 0.32, ph2));
+    float u3 = smoothstep(0.02, 0.07, length(c3)) * smoothstep(0.0, 0.05, ph3) * (1.0 - smoothstep(0.20, 0.32, ph3));
+    float v1 = smoothstep(0.14, 0.34, ph1) * (1.0 - smoothstep(0.45, 0.85, ph1));
+    float v2 = smoothstep(0.14, 0.34, ph2) * (1.0 - smoothstep(0.45, 0.85, ph2));
+    float v3 = smoothstep(0.14, 0.34, ph3) * (1.0 - smoothstep(0.45, 0.85, ph3));
+    float wSum = w1 + w2 + w3 + 1e-4;
+    u = clamp((u1 * w1 + u2 * w2 + u3 * w3) / wSum * 1.15, 0.0, 0.96);
+    v = clamp((v1 * w1 + v2 * w2 + v3 * w3) / wSum * 2.1, 0.0, 2.2);
+  }
+  if (uBytePack > 0.5) {
+    outState = vec4(clamp(u / 1.5, 0.0, 1.0), clamp(v / 4.0, 0.0, 1.0), 0.0, 1.0);
+  } else {
+    outState = vec4(u, v, 0.0, 1.0);
+  }
+}`;
+
+      // Exact Aliev-Panfilov (1996) Anisotropic Myocardium PDE Step Shader
+      const FRAG_CARDIAC_STEP = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 outState;
+
+uniform sampler2D uPrev;
+uniform vec2 uTexel;
+uniform float uDt;
+uniform float uInvH2;
+uniform float uParamA;
+uniform float uParamMu1;
+uniform float uDiffScale;
+uniform float uVfHetero;
+uniform float uBytePack;
+uniform float uPaceSa;
+uniform float uDefibShock;
+uniform vec3 uCatheter; // xy = uv, z = strength
+
+vec2 decodeState(vec2 raw) {
+  return uBytePack > 0.5 ? vec2(raw.x * 1.5, raw.y * 4.0) : raw;
+}
+
+void main() {
+  vec2 c = decodeState(texture(uPrev, vUv).rg);
+  float u = c.x;
+  float v = c.y;
+
+  // 9-point anisotropic conductivity tensor div(D grad u)
+  // Smooth realistic ventricular muscle fiber sweep angle phi(x, y)
+  float phi = 0.34 + 0.26 * sin(vUv.x * 3.14159265) * cos((vUv.y - 0.5) * 3.14159265);
+  float cp = cos(phi);
+  float sp = sin(phi);
+  float dPar = 1.0 * uDiffScale;
+  float dPerp = 0.45 * uDiffScale;
+  float Dxx = dPar * cp * cp + dPerp * sp * sp;
+  float Dyy = dPar * sp * sp + dPerp * cp * cp;
+  float Dxy = (dPar - dPerp) * sp * cp;
+
+  float uL  = decodeState(texture(uPrev, vUv + vec2(-uTexel.x,  0.0)).rg).x;
+  float uR  = decodeState(texture(uPrev, vUv + vec2( uTexel.x,  0.0)).rg).x;
+  float uD  = decodeState(texture(uPrev, vUv + vec2( 0.0, -uTexel.y)).rg).x;
+  float uU  = decodeState(texture(uPrev, vUv + vec2( 0.0,  uTexel.y)).rg).x;
+  float uUL = decodeState(texture(uPrev, vUv + vec2(-uTexel.x,  uTexel.y)).rg).x;
+  float uUR = decodeState(texture(uPrev, vUv + vec2( uTexel.x,  uTexel.y)).rg).x;
+  float uDL = decodeState(texture(uPrev, vUv + vec2(-uTexel.x, -uTexel.y)).rg).x;
+  float uDR = decodeState(texture(uPrev, vUv + vec2( uTexel.x, -uTexel.y)).rg).x;
+
+  float uxx = (uR - 2.0 * u + uL) * uInvH2;
+  float uyy = (uU - 2.0 * u + uD) * uInvH2;
+  float uxy = (uUR - uUL - uDR + uDL) * 0.25 * uInvH2;
+  float lap = Dxx * uxx + 2.0 * Dxy * uxy + Dyy * uyy;
+
+  // Exact Aliev-Panfilov (1996) kinetics: k=8.0, eps0=0.002, mu2=0.3
+  float k = 8.0;
+  float a = uParamA + uVfHetero * 0.03 * sin(vUv.x * 19.0 + cos(vUv.y * 13.0));
+  float eps0 = 0.002;
+  float mu2 = 0.3;
+
+  float du = lap - k * u * (u - a) * (u - 1.0) - u * v;
+  float eps = eps0 + (uParamMu1 * v) / (u + mu2);
+  float dv = eps * (-v - k * u * (u - a - 1.0));
+
+  float uNext = clamp(u + uDt * du, 0.0, 1.25);
+  float vNext = clamp(v + uDt * dv, 0.0, 4.0);
+
+  // Periodic SA-Node Pacemaker (Sinus Rhythm)
+  if (uPaceSa > 0.5) {
+    float dSa = length((vUv - vec2(0.06, 0.84)) * vec2(1.78, 1.0));
+    if (dSa < 0.095) {
+      uNext = max(uNext, 0.96);
+    }
+  }
+
+  // Interactive Catheter Pacing Electrode
+  if (uCatheter.z > 0.01) {
+    float dCat = length((vUv - uCatheter.xy) * vec2(1.78, 1.0));
+    if (dCat < 0.065) {
+      uNext = max(uNext, 0.95 * uCatheter.z);
+    }
+  }
+
+  // 200 J Biphasic Defibrillation Shock: drives entire myocardium into simultaneous
+  // depolarization & absolute refractory state so chaotic reentry rotors annihilate!
+  if (uDefibShock > 0.5) {
+    uNext = max(uNext, 0.96);
+    vNext = max(vNext, 0.55);
+  }
+
+  float upstroke = clamp((uNext - u) * 14.0, 0.0, 1.0);
+  if (uBytePack > 0.5) {
+    outState = vec4(
+      clamp(uNext / 1.5, 0.0, 1.0),
+      clamp(vNext / 4.0, 0.0, 1.0),
+      upstroke,
+      1.0
+    );
+  } else {
+    outState = vec4(uNext, vNext, upstroke, 1.0);
+  }
+}`;
+
+      // High-Aesthetic Myocardial Electrophysiology Render Shader
+      const FRAG_CARDIAC_RENDER = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+
+uniform sampler2D uField;
+uniform vec2 uTexel;
+uniform float uBytePack;
+uniform float uDefibFlash;
+uniform float uTime;
+
+vec3 decodeField(vec3 raw) {
+  return uBytePack > 0.5 ? vec3(raw.x * 1.5, raw.y * 4.0, raw.z) : raw;
+}
+
+void main() {
+  vec3 s = decodeField(texture(uField, vUv).rgb);
+  float u = clamp(s.x, 0.0, 1.15);
+  float v = clamp(s.y / 2.55, 0.0, 1.0);
+  float upstroke = s.z;
+
+  // Gradient for crisp wavefront sheen & subtle directional myocardial fiber striation
+  float uL = decodeField(texture(uField, vUv - vec2(uTexel.x, 0.0)).rgb).x;
+  float uR = decodeField(texture(uField, vUv + vec2(uTexel.x, 0.0)).rgb).x;
+  float uD = decodeField(texture(uField, vUv - vec2(0.0, uTexel.y)).rgb).x;
+  float uU = decodeField(texture(uField, vUv + vec2(0.0, uTexel.y)).rgb).x;
+  float grad = length(vec2(uR - uL, uU - uD));
+
+  // Myocardial muscle fiber striation texture aligned to conductivity tensor angle
+  float phi = 0.34 + 0.26 * sin(vUv.x * 3.14159265) * cos((vUv.y - 0.5) * 3.14159265);
+  vec2 rotUv = vec2(
+    vUv.x * cos(phi) + vUv.y * sin(phi),
+    -vUv.x * sin(phi) + vUv.y * cos(phi)
+  );
+  float fiber = 0.5 + 0.5 * sin(rotUv.y * 230.0 + sin(rotUv.x * 28.0) * 1.8);
+  float fiberMicro = 0.5 + 0.5 * sin(rotUv.y * 520.0 - rotUv.x * 16.0);
+  float tissueSheen = (fiber * 0.65 + fiberMicro * 0.35);
+
+  // Palette:
+  // Deep velvet charcoal-burgundy myocardium
+  vec3 colRest = mix(vec3(0.035, 0.018, 0.042), vec3(0.085, 0.032, 0.068), tissueSheen * 0.72);
+  // Cool deep indigo refractory recovery tail (high v, low u)
+  vec3 colRefrac = vec3(0.11, 0.14, 0.42);
+  vec3 colRefracHi = vec3(0.24, 0.17, 0.56);
+  // Lush crimson-magenta action-potential plateau
+  vec3 colPlateau = vec3(0.84, 0.10, 0.38);
+  vec3 colCrimson = vec3(1.00, 0.24, 0.42);
+  // Radiant electric-amber to ivory depolarization upstroke wavefront
+  vec3 colAmber = vec3(1.00, 0.69, 0.18);
+  vec3 colIvory = vec3(1.00, 0.97, 0.86);
+
+  // Blend resting -> refractory wake
+  vec3 col = mix(colRest, mix(colRefrac, colRefracHi, tissueSheen), smoothstep(0.08, 0.88, v) * (1.0 - smoothstep(0.12, 0.42, u)));
+
+  // Action potential plateau (Di-4-ANEPPS optical voltage-mapping fluorescence palette)
+  float pMask = smoothstep(0.06, 0.42, u);
+  vec3 plateauCol = mix(colPlateau, colCrimson, smoothstep(0.28, 0.78, u));
+  plateauCol = mix(plateauCol, colAmber, smoothstep(0.68, 0.98, u) * (1.0 - smoothstep(0.10, 0.55, v)) * 0.75);
+  col = mix(col, plateauCol * (0.88 + 0.22 * tissueSheen), pMask);
+
+  // Razor-sharp incandescent leading upstroke edge (active depolarization front only)
+  float frontCore = smoothstep(0.72, 0.98, u) * (1.0 - smoothstep(0.02, 0.22, v));
+  float frontEdge = clamp(frontCore * 0.92 + smoothstep(0.14, 0.52, grad) * smoothstep(0.25, 0.78, u) * (1.0 - smoothstep(0.08, 0.42, v)) * 0.85 + upstroke * 0.75, 0.0, 1.0);
+  col = mix(col, colAmber, smoothstep(0.18, 0.72, frontEdge));
+  col = mix(col, colIvory, smoothstep(0.66, 1.0, frontEdge));
+
+  // Subtle incandescent bloom halo around wavefronts
+  col += vec3(0.95, 0.36, 0.18) * frontEdge * frontEdge * 0.24;
+
+  // Subtle vignette for laboratory depth
+  vec2 dv = vUv - 0.5;
+  float vig = 1.0 - dot(dv, dv) * 0.52;
+  col *= clamp(vig, 0.62, 1.04);
+
+  // Biphasic 200J Defibrillation luminous cyan-white shock overlay
+  if (uDefibFlash > 0.001) {
+    float wave = exp(-abs(length(dv * vec2(1.6, 1.0)) - (1.0 - uDefibFlash) * 1.15) * 16.0);
+    col = mix(col, vec3(0.75, 0.95, 1.0), uDefibFlash * 0.52);
+    col += vec3(0.55, 0.92, 1.0) * wave * uDefibFlash * 0.65;
+  }
+
+  // Smooth ACES-like filmic rolloff
+  col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
+  col = pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2));
+  fragColor = vec4(col, 1.0);
+}`;
+
+      function compileShader(gl, type, src) {
+        const sh = gl.createShader(type);
+        gl.shaderSource(sh, src);
+        gl.compileShader(sh);
+        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+          gl.deleteShader(sh);
+          return null;
+        }
+        return sh;
+      }
+
+      function linkProgram(gl, vsSrc, fsSrc) {
+        const vs = compileShader(gl, gl.VERTEX_SHADER, vsSrc);
+        const fs = compileShader(gl, gl.FRAGMENT_SHADER, fsSrc);
+        if (!vs || !fs) return null;
+        const prog = gl.createProgram();
+        gl.attachShader(prog, vs);
+        gl.attachShader(prog, fs);
+        gl.linkProgram(prog);
+        gl.deleteShader(vs);
+        gl.deleteShader(fs);
+        if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+          gl.deleteProgram(prog);
+          return null;
+        }
+        return prog;
+      }
+
+      function probeAndCreateCardiacFBOs(gl) {
+        // Probe RGBA16F -> RGBA32F -> RGBA8 with strict checkFramebufferStatus
+        gl.getExtension('EXT_color_buffer_float');
+        gl.getExtension('OES_texture_float_linear');
+        gl.getExtension('OES_texture_half_float_linear');
+
+        const candidates = [
+          {
+            internalFormat: gl.RGBA16F,
+            type: gl.HALF_FLOAT,
+            filter: gl.LINEAR,
+            bytePack: false,
+            name: 'RGBA16F'
+          },
+          {
+            internalFormat: gl.RGBA16F,
+            type: gl.HALF_FLOAT,
+            filter: gl.NEAREST,
+            bytePack: false,
+            name: 'RGBA16F-N'
+          },
+          {
+            internalFormat: gl.RGBA32F,
+            type: gl.FLOAT,
+            filter: gl.LINEAR,
+            bytePack: false,
+            name: 'RGBA32F'
+          },
+          {
+            internalFormat: gl.RGBA32F,
+            type: gl.FLOAT,
+            filter: gl.NEAREST,
+            bytePack: false,
+            name: 'RGBA32F-N'
+          },
+          {
+            internalFormat: gl.RGBA8,
+            type: gl.UNSIGNED_BYTE,
+            filter: gl.LINEAR,
+            bytePack: true,
+            name: 'RGBA8'
+          }
+        ];
+
+        for (let c = 0; c < candidates.length; c++) {
+          const cfg = candidates[c];
+          const tex0 = gl.createTexture();
+          const tex1 = gl.createTexture();
+          const fbo0 = gl.createFramebuffer();
+          const fbo1 = gl.createFramebuffer();
+          let ok = true;
+
+          const pair = [
+            [tex0, fbo0],
+            [tex1, fbo1]
+          ];
+          for (let p = 0; p < 2; p++) {
+            const t = pair[p][0];
+            const f = pair[p][1];
+            gl.bindTexture(gl.TEXTURE_2D, t);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, cfg.filter);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, cfg.filter);
+            gl.texParameteri(
+              gl.TEXTURE_2D,
+              gl.TEXTURE_WRAP_S,
+              gl.CLAMP_TO_EDGE
+            );
+            gl.texParameteri(
+              gl.TEXTURE_2D,
+              gl.TEXTURE_WRAP_T,
+              gl.CLAMP_TO_EDGE
+            );
+            gl.texImage2D(
+              gl.TEXTURE_2D,
+              0,
+              cfg.internalFormat,
+              CARDIAC_W,
+              CARDIAC_H,
+              0,
+              gl.RGBA,
+              cfg.type,
+              null
+            );
+            gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+            gl.framebufferTexture2D(
+              gl.FRAMEBUFFER,
+              gl.COLOR_ATTACHMENT0,
+              gl.TEXTURE_2D,
+              t,
+              0
+            );
+            if (
+              gl.checkFramebufferStatus(gl.FRAMEBUFFER) !==
+              gl.FRAMEBUFFER_COMPLETE
+            ) {
+              ok = false;
+            }
+          }
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          gl.bindTexture(gl.TEXTURE_2D, null);
+
+          if (ok) {
+            cardiac.tex[0] = tex0;
+            cardiac.tex[1] = tex1;
+            cardiac.fbo[0] = fbo0;
+            cardiac.fbo[1] = fbo1;
+            cardiac.useBytePack = cfg.bytePack;
+            cardiac.fboFormatName = cfg.name;
+            return true;
+          }
+          gl.deleteTexture(tex0);
+          gl.deleteTexture(tex1);
+          gl.deleteFramebuffer(fbo0);
+          gl.deleteFramebuffer(fbo1);
+        }
+        return false;
+      }
+
+      function initCardiacEngine() {
+        // Prepare Canvas2D CPU fallback buffers just in case
+        const nCpu = CARDIAC_CPU_W * CARDIAC_CPU_H;
+        cardiac.cpuU = new Float32Array(nCpu);
+        cardiac.cpuV = new Float32Array(nCpu);
+        cardiac.cpuU2 = new Float32Array(nCpu);
+        cardiac.cpuV2 = new Float32Array(nCpu);
+        cardiac.cpuOff = document.createElement('canvas');
+        cardiac.cpuOff.width = CARDIAC_CPU_W;
+        cardiac.cpuOff.height = CARDIAC_CPU_H;
+        cardiac.cpuOffCtx = cardiac.cpuOff.getContext('2d');
+        cardiac.cpuImg = cardiac.cpuOffCtx.createImageData(
+          CARDIAC_CPU_W,
+          CARDIAC_CPU_H
+        );
+
+        let gl = null;
+        try {
+          gl = glCanvas.getContext('webgl2', {
+            alpha: false,
+            antialias: false,
+            depth: false,
+            stencil: false,
+            powerPreference: 'high-performance'
+          });
+        } catch {
+          gl = null;
+        }
+        if (!gl) {
+          cardiac.ready = false;
+          resetCardiacField(app.cardiacPreset);
+          return;
+        }
+
+        const pInit = linkProgram(gl, VERT_FSQ, FRAG_CARDIAC_INIT);
+        const pStep = linkProgram(gl, VERT_FSQ, FRAG_CARDIAC_STEP);
+        const pRender = linkProgram(gl, VERT_FSQ, FRAG_CARDIAC_RENDER);
+        if (!pInit || !pStep || !pRender || !probeAndCreateCardiacFBOs(gl)) {
+          cardiac.ready = false;
+          resetCardiacField(app.cardiacPreset);
+          return;
+        }
+
+        cardiac.gl = gl;
+        cardiac.progInit = pInit;
+        cardiac.progStep = pStep;
+        cardiac.progRender = pRender;
+        cardiac.uLoc = {
+          initMode: gl.getUniformLocation(pInit, 'uMode'),
+          initBytePack: gl.getUniformLocation(pInit, 'uBytePack'),
+          stepPrev: gl.getUniformLocation(pStep, 'uPrev'),
+          stepTexel: gl.getUniformLocation(pStep, 'uTexel'),
+          stepDt: gl.getUniformLocation(pStep, 'uDt'),
+          stepInvH2: gl.getUniformLocation(pStep, 'uInvH2'),
+          stepParamA: gl.getUniformLocation(pStep, 'uParamA'),
+          stepParamMu1: gl.getUniformLocation(pStep, 'uParamMu1'),
+          stepDiffScale: gl.getUniformLocation(pStep, 'uDiffScale'),
+          stepVfHetero: gl.getUniformLocation(pStep, 'uVfHetero'),
+          stepBytePack: gl.getUniformLocation(pStep, 'uBytePack'),
+          stepPaceSa: gl.getUniformLocation(pStep, 'uPaceSa'),
+          stepDefibShock: gl.getUniformLocation(pStep, 'uDefibShock'),
+          stepCatheter: gl.getUniformLocation(pStep, 'uCatheter'),
+          renField: gl.getUniformLocation(pRender, 'uField'),
+          renTexel: gl.getUniformLocation(pRender, 'uTexel'),
+          renBytePack: gl.getUniformLocation(pRender, 'uBytePack'),
+          renDefibFlash: gl.getUniformLocation(pRender, 'uDefibFlash'),
+          renTime: gl.getUniformLocation(pRender, 'uTime')
+        };
+        cardiac.vao = gl.createVertexArray();
+        cardiac.ready = true;
+        resetCardiacField(app.cardiacPreset);
+      }
+
+      function stepCardiacGPU(steps, paceSa, defibShock) {
+        const gl = cardiac.gl;
+        if (!gl || !cardiac.ready || !cardiac.uLoc) return;
+        const u = cardiac.uLoc;
+
+        const isVf = app.cardiacPreset === 'vf';
+        const paramA = isVf ? 0.14 : app.cardiacExcite;
+        const paramMu1 = isVf ? 0.16 : 0.2;
+        const diffScale = isVf ? 0.72 : 1.0;
+        const vfHetero = isVf ? 1.0 : 0.0;
+
+        gl.bindVertexArray(cardiac.vao);
+        gl.useProgram(cardiac.progStep);
+        gl.viewport(0, 0, CARDIAC_W, CARDIAC_H);
+
+        gl.uniform1i(u.stepPrev, 0);
+        gl.uniform2f(u.stepTexel, 1.0 / CARDIAC_W, 1.0 / CARDIAC_H);
+        gl.uniform1f(u.stepDt, 0.03);
+        gl.uniform1f(u.stepInvH2, 4.0);
+        gl.uniform1f(u.stepParamA, paramA);
+        gl.uniform1f(u.stepParamMu1, paramMu1);
+        gl.uniform1f(u.stepDiffScale, diffScale);
+        gl.uniform1f(u.stepVfHetero, vfHetero);
+        gl.uniform1f(u.stepBytePack, cardiac.useBytePack ? 1.0 : 0.0);
+        gl.uniform1f(u.stepPaceSa, paceSa ? 1.0 : 0.0);
+        gl.uniform1f(u.stepDefibShock, defibShock ? 1.0 : 0.0);
+        gl.uniform3f(
+          u.stepCatheter,
+          cardiac.catheterX,
+          cardiac.catheterY,
+          cardiac.catheterActive
+        );
+
+        gl.activeTexture(gl.TEXTURE0);
+        for (let s = 0; s < steps; s++) {
+          const src = cardiac.ping;
+          const dst = 1 - src;
+          gl.bindTexture(gl.TEXTURE_2D, cardiac.tex[src]);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, cardiac.fbo[dst]);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+          cardiac.ping = dst;
+        }
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.bindVertexArray(null);
+      }
+
+      function stepCardiacCPU(steps, paceSa, defibShock) {
+        const W = CARDIAC_CPU_W;
+        const H = CARDIAC_CPU_H;
+        const isVf = app.cardiacPreset === 'vf';
+        const k = 8.0;
+        const eps0 = 0.002;
+        const mu1 = isVf ? 0.16 : 0.2;
+        const mu2 = 0.3;
+        const dt = 0.05;
+        const dScale = isVf ? 0.72 : 1.0;
+
+        for (let s = 0; s < steps; s++) {
+          const u = cardiac.cpuU;
+          const v = cardiac.cpuV;
+          const u2 = cardiac.cpuU2;
+          const v2 = cardiac.cpuV2;
+          for (let y = 0; y < H; y++) {
+            const ym = y > 0 ? y - 1 : 0;
+            const yp = y < H - 1 ? y + 1 : H - 1;
+            const ny = y / H;
+            for (let x = 0; x < W; x++) {
+              const xm = x > 0 ? x - 1 : 0;
+              const xp = x < W - 1 ? x + 1 : W - 1;
+              const nx = x / W;
+              const i = y * W + x;
+              const uc = u[i];
+              const vc = v[i];
+              const a = isVf
+                ? 0.14 + 0.03 * Math.sin(nx * 19.0 + Math.cos(ny * 13.0))
+                : app.cardiacExcite;
+              const lap =
+                dScale *
+                (1.0 * (u[y * W + xp] - 2 * uc + u[y * W + xm]) +
+                  0.45 * (u[yp * W + x] - 2 * uc + u[ym * W + x]));
+              const du = lap - k * uc * (uc - a) * (uc - 1.0) - uc * vc;
+              const eps = eps0 + (mu1 * vc) / (uc + mu2);
+              const dv = eps * (-vc - k * uc * (uc - a - 1.0));
+              let un = clamp(uc + dt * du, 0, 1.25);
+              let vn = clamp(vc + dt * dv, 0, 4.0);
+              if (paceSa && Math.hypot((nx - 0.06) * 1.78, ny - 0.84) < 0.1) {
+                un = Math.max(un, 0.96);
+              }
+              if (
+                cardiac.catheterActive > 0.01 &&
+                Math.hypot(
+                  (nx - cardiac.catheterX) * 1.78,
+                  ny - cardiac.catheterY
+                ) < 0.07
+              ) {
+                un = Math.max(un, 0.95);
+              }
+              if (defibShock) {
+                un = Math.max(un, 0.96);
+                vn = Math.max(vn, 0.55);
+              }
+              u2[i] = un;
+              v2[i] = vn;
+            }
+          }
+          cardiac.cpuU = u2;
+          cardiac.cpuV = v2;
+          cardiac.cpuU2 = u;
+          cardiac.cpuV2 = v;
+        }
+      }
+
+      function resetCardiacField(preset) {
+        app.cardiacPreset = preset;
+        cardiac.simTime = 0;
+        cardiac.saTimer = 0;
+        cardiac.defibFlash = 0;
+        cardiac.defibCooldown = 0;
+        cardiac.defibShockFrames = 0;
+        cardiac.catheterActive = 0;
+        cardiac.ectopicPulse = 0;
+        cardiac.ecgPhase = 0;
+        cardiac.ecgLastR = false;
+        cardiac.ecgHist.fill(0);
+        cardiac.ecgIdx = 0;
+        cardiac.ecgSampleAccum = 0;
+
+        const modeInt = preset === 'spiral' ? 0 : preset === 'sinus' ? 1 : 2;
+        if (cardiac.ready && cardiac.gl && cardiac.uLoc) {
+          const gl = cardiac.gl;
+          const u = cardiac.uLoc;
+          gl.bindVertexArray(cardiac.vao);
+          gl.useProgram(cardiac.progInit);
+          gl.viewport(0, 0, CARDIAC_W, CARDIAC_H);
+          gl.uniform1i(u.initMode, modeInt);
+          gl.uniform1f(u.initBytePack, cardiac.useBytePack ? 1.0 : 0.0);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, cardiac.fbo[0]);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          gl.bindVertexArray(null);
+          cardiac.ping = 0;
+
+          // Relax smoothly onto the exact anisotropic Aliev-Panfilov manifold
+          const prewarmSteps =
+            preset === 'spiral' ? 110 : preset === 'vf' ? 110 : 90;
+          stepCardiacGPU(prewarmSteps, false, false);
+        } else {
+          // Initialize CPU fallback
+          const W = CARDIAC_CPU_W;
+          const H = CARDIAC_CPU_H;
+          cardiac.cpuU.fill(0);
+          cardiac.cpuV.fill(0);
+          for (let y = 0; y < H; y++) {
+            const ny = y / H;
+            for (let x = 0; x < W; x++) {
+              const nx = x / W;
+              const i = y * W + x;
+              if (modeInt === 0) {
+                if (nx < 0.49 && ny < 0.5) cardiac.cpuU[i] = 0.92;
+                else if (nx < 0.53 && ny >= 0.46) cardiac.cpuV[i] = 1.85;
+              } else if (modeInt === 1) {
+                if (Math.hypot((nx - 0.08) * 1.78, ny - 0.82) < 0.14)
+                  cardiac.cpuU[i] = 0.94;
+              } else {
+                const gx = nx * 2.5;
+                const gy = ny * 2.0;
+                const fx = gx - Math.floor(gx);
+                const fy = gy - Math.floor(gy);
+                const flip = (Math.floor(gx) + Math.floor(gy)) & 1;
+                const tx = flip ? 1 - fx : fx;
+                if (tx < 0.45 && fy < 0.48) cardiac.cpuU[i] = 0.92;
+                else if (tx < 0.54 && fy >= 0.44) cardiac.cpuV[i] = 1.9;
+              }
+            }
+          }
+          stepCardiacCPU(preset === 'sinus' ? 60 : 130, false, false);
+        }
+
+        // Pre-populate Lead-II ECG strip so trace looks immediately rich
+        for (let i = 0; i < ECG_LEN; i++) {
+          sampleSyntheticECG(0.012);
+        }
+      }
+
+      function triggerDefibrillation() {
+        // 200 J Biphasic Defibrillation Shock!
+        cardiac.defibFlash = 1.0;
+        cardiac.defibShockFrames = 5;
+        cardiac.defibCooldown = 1.15;
+        app.cardiacPreset = 'sinus';
+        app.cardiacExcite = 0.15;
+        cardiac.saTimer = -0.35; // allow refractory period to recover before SA-node fires
+        audioEngine.triggerDefibShock();
+        syncDockUI();
+        saveState();
+      }
+
+      // Stall-Free Analytical Lead-II ECG Synthesis (McSharry Gaussian P-QRS-T + VT + VF + Shock)
+      function evalSinusPQRST(phase) {
+        // phase in [0, 1) over one cardiac cycle
+        let v = 0;
+        // P wave (atrial depolarization)
+        const dP = (phase - 0.14) / 0.032;
+        v += 0.16 * Math.exp(-0.5 * dP * dP);
+        // Q dip
+        const dQ = (phase - 0.255) / 0.008;
+        v -= 0.15 * Math.exp(-0.5 * dQ * dQ);
+        // Tall sharp R spike
+        const dR = (phase - 0.275) / 0.01;
+        v += 1.22 * Math.exp(-0.5 * dR * dR);
+        // S dip
+        const dS = (phase - 0.296) / 0.009;
+        v -= 0.28 * Math.exp(-0.5 * dS * dS);
+        // T wave (ventricular repolarization)
+        const dT = (phase - 0.5) / 0.052;
+        v += 0.34 * Math.exp(-0.5 * dT * dT);
+        return v;
+      }
+
+      function sampleSyntheticECG(dtSample) {
+        cardiac.simTime += dtSample;
+        const t = cardiac.simTime;
+        let val = 0;
+
+        if (cardiac.defibCooldown > 0.72) {
+          // Tall biphasic 200J defibrillation shock artifact spike
+          const k = (cardiac.defibCooldown - 0.72) / 0.43;
+          val =
+            k > 0.58
+              ? 1.95 * Math.sin(((k - 0.58) / 0.42) * PI)
+              : -1.45 * Math.sin((k / 0.58) * PI);
+        } else if (cardiac.defibCooldown > 0.0) {
+          // Brief post-shock refractory isoelectric recovery baseline
+          val = 0.025 * Math.sin(t * 28.0);
+        } else if (app.cardiacPreset === 'sinus') {
+          const period = 60.0 / app.cardiacRate;
+          cardiac.ecgPhase = (cardiac.ecgPhase + dtSample / period) % 1.0;
+          val = evalSinusPQRST(cardiac.ecgPhase);
+
+          // Synchronize audio pulse-oximeter R-wave beep
+          const inR = cardiac.ecgPhase > 0.265 && cardiac.ecgPhase < 0.3;
+          if (inR && !cardiac.ecgLastR && app.engine === 'cardiac') {
+            audioEngine.triggerEcgBeep(880, 0.085, 0.14);
+          }
+          cardiac.ecgLastR = inR;
+        } else if (app.cardiacPreset === 'spiral') {
+          // Monomorphic Ventricular Tachycardia (~242 BPM broad complex)
+          const period = 60.0 / 242.0;
+          cardiac.ecgPhase = (cardiac.ecgPhase + dtSample / period) % 1.0;
+          const ph = cardiac.ecgPhase * TAU;
+          val =
+            0.78 * Math.sin(ph) +
+            0.34 * Math.sin(2.0 * ph - 0.65) -
+            0.14 * Math.cos(3.0 * ph);
+          const inR = cardiac.ecgPhase > 0.15 && cardiac.ecgPhase < 0.28;
+          if (inR && !cardiac.ecgLastR && app.engine === 'cardiac') {
+            audioEngine.triggerEcgBeep(1120, 0.055, 0.1);
+          }
+          cardiac.ecgLastR = inR;
+        } else {
+          // Ventricular Fibrillation: chaotic undulating multi-frequency wavelets
+          val =
+            0.38 * Math.sin(TAU * 4.7 * t + 0.8 * Math.sin(1.9 * t)) +
+            0.29 * Math.sin(TAU * 6.3 * t + 1.4 * Math.cos(2.3 * t)) +
+            0.22 * Math.sin(TAU * 8.1 * t + 2.1) +
+            0.12 * Math.sin(TAU * 11.4 * t);
+        }
+
+        // Ectopic PVC artifact when user paces tissue with catheter electrode
+        if (cardiac.ectopicPulse > 0.01) {
+          val +=
+            Math.sin(cardiac.ectopicPulse * PI * 3.0) *
+            cardiac.ectopicPulse *
+            0.9;
+          cardiac.ectopicPulse = Math.max(
+            0,
+            cardiac.ectopicPulse - dtSample * 4.5
+          );
+        }
+
+        cardiac.ecgHist[cardiac.ecgIdx] = clamp(val, -1.9, 2.0);
+        cardiac.ecgIdx = (cardiac.ecgIdx + 1) % ECG_LEN;
+      }
+
+      function updateCardiac(dt) {
+        const effDt = REDUCED_MOTION ? dt * 0.45 : dt;
+        if (cardiac.defibFlash > 0) {
+          cardiac.defibFlash = Math.max(0, cardiac.defibFlash - dt * 1.65);
+        }
+        if (cardiac.defibCooldown > 0) {
+          cardiac.defibCooldown = Math.max(0, cardiac.defibCooldown - effDt);
+        }
+        if (cardiac.paceFlash > 0) {
+          cardiac.paceFlash = Math.max(0, cardiac.paceFlash - dt * 2.8);
+        }
+
+        // Catheter pacing via pointer drag or subtle wallpaper-pointer ripple
+        if (pointer.down && (wpMode === 'shown' || wpMode === 'bare')) {
+          cardiac.catheterX = pointer.x;
+          cardiac.catheterY = 1.0 - pointer.y;
+          cardiac.catheterActive = 1.0;
+        } else {
+          cardiac.catheterActive *= 0.72;
+          if (cardiac.catheterActive < 0.02) cardiac.catheterActive = 0;
+        }
+
+        // SA-node pacemaker firing in Sinus Rhythm
+        let fireSa = false;
+        if (app.cardiacPreset === 'sinus' && cardiac.defibCooldown <= 0.0) {
+          const period = 60.0 / app.cardiacRate;
+          cardiac.saTimer += effDt;
+          if (cardiac.saTimer >= period) {
+            cardiac.saTimer -= period;
+            fireSa = true;
+            cardiac.paceFlash = 1.0;
+          }
+        }
+
+        const isDefibStep = cardiac.defibShockFrames > 0;
+        if (cardiac.defibShockFrames > 0) cardiac.defibShockFrames--;
+
+        const subSteps = REDUCED_MOTION ? 5 : 10;
+        if (cardiac.ready) {
+          stepCardiacGPU(subSteps, fireSa, isDefibStep);
+        } else {
+          stepCardiacCPU(Math.max(2, subSteps >> 1), fireSa, isDefibStep);
+        }
+
+        // Advance Lead-II ECG trace smoothly at ~83 Hz
+        cardiac.ecgSampleAccum = Math.min(cardiac.ecgSampleAccum + effDt, 0.05);
+        const ecgStep = 0.012;
+        while (cardiac.ecgSampleAccum >= ecgStep) {
+          cardiac.ecgSampleAccum -= ecgStep;
+          sampleSyntheticECG(ecgStep);
+        }
+      }
+
+      function renderCardiac(ctx) {
+        if (cardiac.ready && cardiac.gl && cardiac.uLoc) {
+          const gl = cardiac.gl;
+          const u = cardiac.uLoc;
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+          gl.bindVertexArray(cardiac.vao);
+          gl.useProgram(cardiac.progRender);
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, cardiac.tex[cardiac.ping]);
+          gl.uniform1i(u.renField, 0);
+          gl.uniform2f(u.renTexel, 1.0 / CARDIAC_W, 1.0 / CARDIAC_H);
+          gl.uniform1f(u.renBytePack, cardiac.useBytePack ? 1.0 : 0.0);
+          gl.uniform1f(u.renDefibFlash, cardiac.defibFlash);
+          gl.uniform1f(u.renTime, cardiac.simTime);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+          gl.bindVertexArray(null);
+        } else {
+          // CPU Fallback Canvas2D Bilinear Render
+          const W = CARDIAC_CPU_W;
+          const H = CARDIAC_CPU_H;
+          const data = cardiac.cpuImg.data;
+          const uArr = cardiac.cpuU;
+          const vArr = cardiac.cpuV;
+          for (let y = 0; y < H; y++) {
+            const srcY = H - 1 - y;
+            for (let x = 0; x < W; x++) {
+              const i = srcY * W + x;
+              const u = clamp(uArr[i], 0, 1.1);
+              const v = clamp(vArr[i] / 2.5, 0, 1);
+              let r = 14 + v * 28;
+              let g = 8 + v * 26;
+              let b = 18 + v * 92;
+              if (u > 0.1) {
+                const p = clamp((u - 0.1) / 0.7, 0, 1);
+                r = lerp(r, 232, p);
+                g = lerp(g, 36, p);
+                b = lerp(b, 102, p);
+              }
+              if (u > 0.65 && v < 0.6) {
+                const f = clamp((u - 0.65) / 0.32, 0, 1) * (1 - v);
+                r = lerp(r, 255, f);
+                g = lerp(g, 238, f);
+                b = lerp(b, 190, f);
+              }
+              const idx = (y * W + x) * 4;
+              data[idx] = r;
+              data[idx + 1] = g;
+              data[idx + 2] = b;
+              data[idx + 3] = 255;
+            }
+          }
+          cardiac.cpuOffCtx.putImageData(cardiac.cpuImg, 0, 0);
+          ctx.save();
+          ctx.imageSmoothingEnabled = true;
+          ctx.drawImage(cardiac.cpuOff, 0, 0, vw, vh);
+          ctx.restore();
+        }
+
+        // Crisp clinical overlay markers (SA-Node Pacemaker & Catheter Pacing Electrode)
+        if (app.cardiacPreset === 'sinus' && wpMode === 'shown') {
+          const sx = 0.06 * vw;
+          const sy = 0.16 * vh;
+          ctx.save();
+          const pr = 9 + (1 - cardiac.paceFlash) * 18;
+          ctx.beginPath();
+          ctx.arc(sx, sy, pr, 0, TAU);
+          ctx.strokeStyle =
+            'rgba(52, 211, 153, ' + (0.18 + cardiac.paceFlash * 0.68) + ')';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(sx, sy, 4, 0, TAU);
+          ctx.fillStyle = '#34d399';
+          ctx.fill();
+          ctx.font = '600 10px ' + getMonoFont();
+          ctx.fillStyle = 'rgba(167, 243, 208, 0.85)';
+          ctx.fillText('SA NODE', sx + 12, sy + 3.5);
+          ctx.restore();
+        }
+
+        if (cardiac.catheterActive > 0.05) {
+          const cx = cardiac.catheterX * vw;
+          const cy = (1.0 - cardiac.catheterY) * vh;
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(cx, cy, 18 * (1.2 - cardiac.catheterActive * 0.4), 0, TAU);
+          ctx.strokeStyle =
+            'rgba(254, 240, 138, ' + cardiac.catheterActive * 0.85 + ')';
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(cx, cy, 4, 0, TAU);
+          ctx.fillStyle = '#fef08a';
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      // =========================================================================
+      // 6. ENGINE 3: Abrams & Strogatz (2004) Nonlocal Kuramoto Chimera (N=256)
+      //    Exact O(N) Cosine-Kernel Mean-Field RK4 Integrator
+      // =========================================================================
+      const CHI_N = 256;
+      const CHI_A = 0.995; // Abrams-Strogatz cosine kernel parameter G(x) = (1 + A cos x) / 2pi
+      const CHI_TRAIL = 140;
+
+      const CHIMERA_PRESETS = {
+        classic: {
+          label: 'Classic Chimera',
+          pill: 'CHIMERA · α=1.45',
+          pillClass: 'violet',
+          K: 2.6,
+          alpha: 1.45,
+          init: 'chimera'
+        },
+        breathing: {
+          label: 'Breathing Chimera',
+          pill: 'CHIMERA · BREATHING',
+          pillClass: 'cyan',
+          K: 3.15,
+          alpha: 1.49,
+          init: 'chimera'
+        },
+        sync: {
+          label: 'Global Sync (r → 1)',
+          pill: 'CHIMERA · GLOBAL SYNC',
+          pillClass: 'good',
+          K: 3.2,
+          alpha: 0.14,
+          init: 'chimera'
+        },
+        turbulent: {
+          label: 'Turbulent Sea',
+          pill: 'CHIMERA · INCOHERENT',
+          pillClass: 'warn',
+          K: 0.45,
+          alpha: 1.45,
+          init: 'random'
+        }
+      };
+
+      const chimera = {
+        theta: new Float64Array(CHI_N),
+        omega: new Float64Array(CHI_N),
+        dtheta: new Float64Array(CHI_N),
+        cosX: new Float64Array(CHI_N),
+        sinX: new Float64Array(CHI_N),
+        localR: new Float32Array(CHI_N),
+        kernelR: new Float32Array(CHI_N),
+        k1: new Float64Array(CHI_N),
+        k2: new Float64Array(CHI_N),
+        k3: new Float64Array(CHI_N),
+        k4: new Float64Array(CHI_N),
+        tmp: new Float64Array(CHI_N),
+        zRe: 0,
+        zIm: 0,
+        orderR: 0,
+        orderPsi: 0,
+        syncFrac: 0,
+        velSpread: 0,
+        trailRe: new Float32Array(CHI_TRAIL),
+        trailIm: new Float32Array(CHI_TRAIL),
+        trailIdx: 0,
+        simTime: 0,
+        ripples: []
+      };
+
+      (function initChimeraGrid() {
+        for (let i = 0; i < CHI_N; i++) {
+          const x = (TAU * i) / CHI_N;
+          chimera.cosX[i] = Math.cos(x);
+          chimera.sinX[i] = Math.sin(x);
+        }
+      })();
+
+      function evalChimeraDeriv(arr, out, K, alpha) {
+        let z0r = 0;
+        let z0i = 0;
+        let zpr = 0;
+        let zpi = 0;
+        let zmr = 0;
+        let zmi = 0;
+        const cosX = chimera.cosX;
+        const sinX = chimera.sinX;
+
+        for (let j = 0; j < CHI_N; j++) {
+          const ct = Math.cos(arr[j]);
+          const st = Math.sin(arr[j]);
+          const cx = cosX[j];
+          const sx = sinX[j];
+          z0r += ct;
+          z0i += st;
+          zpr += ct * cx - st * sx;
+          zpi += st * cx + ct * sx;
+          zmr += ct * cx + st * sx;
+          zmi += st * cx - ct * sx;
+        }
+        const invN = 1.0 / CHI_N;
+        z0r *= invN;
+        z0i *= invN;
+        zpr *= invN;
+        zpi *= invN;
+        zmr *= invN;
+        zmi *= invN;
+
+        const ha = 0.5 * CHI_A;
+        for (let i = 0; i < CHI_N; i++) {
+          const cx = cosX[i];
+          const sx = sinX[i];
+          // Exact nonlocal mean-field W_i = (1/N) sum_j (1 + A cos(x_i - x_j)) exp(i theta_j)
+          const wr = z0r + ha * (cx * zmr - sx * zmi + (cx * zpr + sx * zpi));
+          const wi = z0i + ha * (cx * zmi + sx * zmr + (cx * zpi - sx * zpr));
+          const phi = arr[i] + alpha;
+          out[i] =
+            chimera.omega[i] + K * (wi * Math.cos(phi) - wr * Math.sin(phi));
+          chimera.kernelR[i] = Math.hypot(wr, wi);
+        }
+
+        chimera.zRe = z0r;
+        chimera.zIm = z0i;
+        chimera.orderR = Math.hypot(z0r, z0i);
+        chimera.orderPsi = Math.atan2(z0i, z0r);
+      }
+
+      function stepChimeraRK4(dt, K, alpha) {
+        const th = chimera.theta;
+        const tmp = chimera.tmp;
+        const k1 = chimera.k1;
+        const k2 = chimera.k2;
+        const k3 = chimera.k3;
+        const k4 = chimera.k4;
+
+        evalChimeraDeriv(th, k1, K, alpha);
+        for (let i = 0; i < CHI_N; i++) tmp[i] = th[i] + 0.5 * dt * k1[i];
+        evalChimeraDeriv(tmp, k2, K, alpha);
+        for (let i = 0; i < CHI_N; i++) tmp[i] = th[i] + 0.5 * dt * k2[i];
+        evalChimeraDeriv(tmp, k3, K, alpha);
+        for (let i = 0; i < CHI_N; i++) tmp[i] = th[i] + dt * k3[i];
+        evalChimeraDeriv(tmp, k4, K, alpha);
+
+        const c = dt / 6.0;
+        for (let i = 0; i < CHI_N; i++) {
+          const vel = (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]) / 6.0;
+          chimera.dtheta[i] = vel;
+          let nt = th[i] + dt * vel;
+          if (nt > TAU || nt < -TAU) nt = ((nt % TAU) + TAU) % TAU;
+          th[i] = nt;
+        }
+        chimera.simTime += dt;
+      }
+
+      function computeChimeraLocalCoherence() {
+        const M = 6; // 13-oscillator local neighborhood arc
+        const invW = 1.0 / (2 * M + 1);
+        let locked = 0;
+        let meanW = 0;
+        let varW = 0;
+        for (let i = 0; i < CHI_N; i++) meanW += chimera.dtheta[i];
+        meanW /= CHI_N;
+
+        for (let i = 0; i < CHI_N; i++) {
+          let sr = 0;
+          let si = 0;
+          for (let m = -M; m <= M; m++) {
+            const idx = (i + m + CHI_N) & (CHI_N - 1);
+            sr += Math.cos(chimera.theta[idx]);
+            si += Math.sin(chimera.theta[idx]);
+          }
+          const lr = Math.hypot(sr, si) * invW;
+          chimera.localR[i] = lr;
+          if (lr > 0.82) locked++;
+          const dw = chimera.dtheta[i] - meanW;
+          varW += dw * dw;
+        }
+        chimera.syncFrac = locked / CHI_N;
+        chimera.velSpread = Math.sqrt(varW / CHI_N);
+      }
+
+      function resetChimera(presetKey) {
+        const key = CHIMERA_PRESETS[presetKey] ? presetKey : 'classic';
+        app.chimeraPreset = key;
+        const p = CHIMERA_PRESETS[key];
+        app.chimeraK = p.K;
+        app.chimeraAlpha = p.alpha;
+
+        const rng = createRng(133742);
+        for (let i = 0; i < CHI_N; i++) {
+          const x = (TAU * i) / CHI_N;
+          chimera.omega[i] = 1.55 + (rng() - 0.5) * 0.02;
+          if (p.init === 'random') {
+            chimera.theta[i] = rng() * TAU;
+          } else {
+            // Exact Abrams & Strogatz (2004) chimera basin initial condition
+            const d = x - PI;
+            chimera.theta[i] = 6.0 * (rng() - 0.5) * Math.exp(-0.76 * d * d);
+          }
+        }
+        chimera.simTime = 0;
+        chimera.ripples.length = 0;
+        chimera.trailRe.fill(0);
+        chimera.trailIm.fill(0);
+        chimera.trailIdx = 0;
+
+        // Pre-warm 240 RK4 steps into a fully formed living chimera!
+        for (let s = 0; s < 240; s++) {
+          stepChimeraRK4(0.04, app.chimeraK, app.chimeraAlpha);
+          if (s >= 240 - CHI_TRAIL) {
+            chimera.trailRe[chimera.trailIdx] = chimera.zRe;
+            chimera.trailIm[chimera.trailIdx] = chimera.zIm;
+            chimera.trailIdx = (chimera.trailIdx + 1) % CHI_TRAIL;
+          }
+        }
+        computeChimeraLocalCoherence();
+      }
+
+      function perturbChimeraAt(px, py, strength, emitRipple) {
+        const cx = vw * 0.48;
+        const cy = vh * 0.5;
+        const ang = (Math.atan2(py - cy, px - cx) + TAU) % TAU;
+        const centerIdx = Math.floor((ang / TAU) * CHI_N) & (CHI_N - 1);
+        for (let m = -24; m <= 24; m++) {
+          const idx = (centerIdx + m + CHI_N) & (CHI_N - 1);
+          const env = Math.exp(-(m * m) / 140.0);
+          chimera.theta[idx] +=
+            env *
+            strength *
+            (Math.sin(idx * 1.7 + chimera.simTime * 5.0) * 1.4 + 0.6);
+        }
+        if (emitRipple) {
+          chimera.ripples.push({x: px, y: py, r: 8, alpha: 0.85});
+        }
+      }
+
+      function updateChimera(dt) {
+        const effDt = REDUCED_MOTION ? dt * 0.45 : dt;
+
+        // Subtle wallpaper-pointer phase ripple behind writeups
+        if (pointer.wallActive > 0.05 && wpMode === 'hidden') {
+          perturbChimeraAt(
+            pointer.wallX * vw,
+            pointer.wallY * vh,
+            0.035,
+            false
+          );
+        }
+        if (pointer.down && (wpMode === 'shown' || wpMode === 'bare')) {
+          perturbChimeraAt(pointer.px, pointer.py, 0.24, false);
+        }
+
+        const sub = 3;
+        const h = (effDt * 1.95) / sub;
+        for (let s = 0; s < sub; s++) {
+          stepChimeraRK4(h, app.chimeraK, app.chimeraAlpha);
+        }
+        computeChimeraLocalCoherence();
+
+        chimera.trailRe[chimera.trailIdx] = chimera.zRe;
+        chimera.trailIm[chimera.trailIdx] = chimera.zIm;
+        chimera.trailIdx = (chimera.trailIdx + 1) % CHI_TRAIL;
+
+        for (let i = chimera.ripples.length - 1; i >= 0; i--) {
+          const rp = chimera.ripples[i];
+          rp.r += effDt * 240;
+          rp.alpha -= effDt * 1.5;
+          if (rp.alpha <= 0.01) chimera.ripples.splice(i, 1);
+        }
+      }
+
+      // Smooth C-infinity cyclic colormap: Twilight Indigo -> Cyan -> Gold -> Rose -> Violet
+      function phaseToRgb(theta) {
+        const t = ((theta % TAU) + TAU) % TAU;
+        // Trigonometric cyclic twilight-cyan-gold-magenta ramp (strictly periodic!)
+        const r = clamp(
+          0.54 + 0.46 * Math.cos(t - 1.95) + 0.14 * Math.cos(2 * t - 0.5),
+          0.06,
+          1.0
+        );
+        const g = clamp(
+          0.5 + 0.44 * Math.cos(t - 0.72) - 0.12 * Math.cos(2 * t + 0.6),
+          0.08,
+          1.0
+        );
+        const b = clamp(
+          0.62 + 0.38 * Math.cos(t + 1.55) + 0.1 * Math.cos(2 * t),
+          0.12,
+          1.0
+        );
+        return [Math.round(r * 255), Math.round(g * 255), Math.round(b * 255)];
+      }
+
+      function renderChimera(ctx) {
+        // Deep velvet astronomical/neural background
+        const cx = vw * (wpMode === 'shown' ? 0.465 : 0.5);
+        const cy = vh * 0.495;
+        const R = Math.min(vw * 0.34, vh * 0.355);
+
+        const bg = ctx.createRadialGradient(
+          cx,
+          cy,
+          R * 0.12,
+          cx,
+          cy,
+          Math.max(vw, vh) * 0.78
+        );
+        bg.addColorStop(0, '#091228');
+        bg.addColorStop(0.5, '#040714');
+        bg.addColorStop(1, '#020309');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, vw, vh);
+
+        // Subtle polar reference circles
+        ctx.save();
+        ctx.strokeStyle = 'rgba(148, 194, 255, 0.065)';
+        ctx.lineWidth = 1;
+        for (const mult of [0.35, 0.68, 1.0, 1.15]) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, R * mult, 0, TAU);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // 1. Inner Polar Local Coherence Ribbon (R_i mapped radially inside the ring)
+        ctx.save();
+        ctx.beginPath();
+        for (let i = 0; i <= CHI_N; i++) {
+          const idx = i & (CHI_N - 1);
+          const ang = (TAU * idx) / CHI_N;
+          const lr = chimera.localR[idx];
+          const rr = R * (0.42 + lr * 0.48);
+          const x = cx + Math.cos(ang) * rr;
+          const y = cy + Math.sin(ang) * rr;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        const ribGrad = ctx.createRadialGradient(
+          cx,
+          cy,
+          R * 0.35,
+          cx,
+          cy,
+          R * 0.92
+        );
+        ribGrad.addColorStop(0, 'rgba(56, 232, 255, 0.02)');
+        ribGrad.addColorStop(0.6, 'rgba(56, 232, 255, 0.09)');
+        ribGrad.addColorStop(1, 'rgba(251, 191, 36, 0.18)');
+        ctx.fillStyle = ribGrad;
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.34)';
+        ctx.lineWidth = 1.25;
+        ctx.stroke();
+        ctx.restore();
+
+        // 2. Luminous Coherent-Cluster Harmonic Chords across the Ring
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const coherentIdxs = [];
+        for (let i = 0; i < CHI_N; i += 2) {
+          if (chimera.localR[i] > 0.72) coherentIdxs.push(i);
+        }
+        const nCoh = coherentIdxs.length;
+        if (nCoh > 3) {
+          const step = Math.max(1, Math.floor(nCoh / 38));
+          for (let a = 0; a < nCoh; a += step) {
+            const i0 = coherentIdxs[a];
+            const i1 = coherentIdxs[(a + Math.floor(nCoh * 0.37)) % nCoh];
+            if (i0 === i1) continue;
+            const a0 = (TAU * i0) / CHI_N;
+            const a1 = (TAU * i1) / CHI_N;
+            const x0 = cx + Math.cos(a0) * R;
+            const y0 = cy + Math.sin(a0) * R;
+            const x1 = cx + Math.cos(a1) * R;
+            const y1 = cy + Math.sin(a1) * R;
+            const rgb = phaseToRgb(chimera.theta[i0]);
+            const coh = Math.min(chimera.localR[i0], chimera.localR[i1]);
+            ctx.beginPath();
+            ctx.moveTo(x0, y0);
+            ctx.quadraticCurveTo(
+              cx + (x0 + x1 - 2 * cx) * 0.18,
+              cy + (y0 + y1 - 2 * cy) * 0.18,
+              x1,
+              y1
+            );
+            ctx.lineWidth = 0.8 + coh * 0.9;
+            ctx.strokeStyle =
+              'rgba(' +
+              rgb[0] +
+              ',' +
+              rgb[1] +
+              ',' +
+              rgb[2] +
+              ',' +
+              (0.06 + (coh - 0.7) * 0.42) +
+              ')';
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+
+        // 3. Center Global Complex Order Parameter Z(t) = r e^{i psi} Compass & Trail
+        ctx.save();
+        const zScale = R * 0.34;
+        ctx.beginPath();
+        for (let k = 0; k < CHI_TRAIL; k++) {
+          const idx = (chimera.trailIdx + k) % CHI_TRAIL;
+          const zx = cx + chimera.trailRe[idx] * zScale;
+          const zy = cy + chimera.trailIm[idx] * zScale;
+          if (k === 0) ctx.moveTo(zx, zy);
+          else ctx.lineTo(zx, zy);
+        }
+        ctx.strokeStyle = 'rgba(56, 232, 255, 0.36)';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+
+        const zHeadX = cx + chimera.zRe * zScale;
+        const zHeadY = cy + chimera.zIm * zScale;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(zHeadX, zHeadY);
+        ctx.strokeStyle = 'rgba(254, 240, 138, 0.85)';
+        ctx.lineWidth = 2.0;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(zHeadX, zHeadY, 4.5, 0, TAU);
+        ctx.fillStyle = '#fef08a';
+        ctx.fill();
+        ctx.restore();
+
+        // 4. 256 Nonlocal Phase Oscillators on the Luminous Ring
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < CHI_N; i++) {
+          const ang = (TAU * i) / CHI_N;
+          const th = chimera.theta[i];
+          const lr = chimera.localR[i];
+          const rgb = phaseToRgb(th);
+          // Coherent core hugs the primary ring tightly; turbulent sea shimmers radially!
+          const jitterR = (1.0 - lr) * Math.sin(th * 2.0) * R * 0.065;
+          const radPos = R + jitterR;
+          const x = cx + Math.cos(ang) * radPos;
+          const y = cy + Math.sin(ang) * radPos;
+
+          // Radial phase-spoke whisker on outer rim
+          const spokeLen = 5 + lr * 16;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(
+            x + Math.cos(ang) * spokeLen,
+            y + Math.sin(ang) * spokeLen
+          );
+          ctx.lineWidth = lr > 0.8 ? 2.1 : 1.2;
+          ctx.strokeStyle =
+            'rgba(' +
+            rgb[0] +
+            ',' +
+            rgb[1] +
+            ',' +
+            rgb[2] +
+            ',' +
+            (0.28 + lr * 0.56) +
+            ')';
+          ctx.stroke();
+
+          // Bioluminescent oscillator bead
+          const nodeR = 2.2 + lr * 2.4;
+          const g = ctx.createRadialGradient(x, y, 0.3, x, y, nodeR * 2.6);
+          g.addColorStop(0, 'rgba(255, 255, 255, ' + (0.62 + lr * 0.35) + ')');
+          g.addColorStop(
+            0.42,
+            'rgba(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ', 0.75)'
+          );
+          g.addColorStop(
+            1,
+            'rgba(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ', 0)'
+          );
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(x, y, nodeR * 2.6, 0, TAU);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // Phase perturbation ripples
+        if (chimera.ripples.length > 0) {
+          ctx.save();
+          for (let i = 0; i < chimera.ripples.length; i++) {
+            const rp = chimera.ripples[i];
+            ctx.beginPath();
+            ctx.arc(rp.x, rp.y, rp.r, 0, TAU);
+            ctx.strokeStyle =
+              'rgba(192, 132, 252, ' + clamp(rp.alpha, 0, 0.75) + ')';
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      }
+
+      // =========================================================================
+      // 7. Live Scientific Telemetry HUD & Oscilloscope Renderer
+      // =========================================================================
+      function getMonoFont() {
+        return "ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace";
+      }
+
+      function roundRectPath(ctx, x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+      }
+
+      function renderHudChart() {
+        const c = hudCtx;
+        const W = hudCanvas.width;
+        const H = hudCanvas.height;
+        c.clearRect(0, 0, W, H);
+
+        if (app.engine === 'cortex') {
+          renderCortexHudChart(c, W, H);
+        } else if (app.engine === 'cardiac') {
+          renderCardiacEcgChart(c, W, H);
+        } else {
+          renderChimeraHudChart(c, W, H);
+        }
+      }
+
+      function renderCortexHudChart(c, W, H) {
+        const splitY = Math.round(H * 0.56);
+        const mono = getMonoFont();
+
+        // Upper Panel: Hodgkin-Huxley V_m(t) + m, h, n OR V-n Phase Portrait
+        c.fillStyle = 'rgba(4, 9, 20, 0.82)';
+        c.fillRect(0, 0, W, splitY);
+
+        if (!app.hhPhaseView) {
+          // Reference grid lines (-80, -65, 0, +40 mV)
+          const mapV = (v) => splitY - 12 - ((v + 82) / 132) * (splitY - 24);
+          const yZero = mapV(0);
+          const yRest = mapV(-65);
+
+          c.strokeStyle = 'rgba(148, 194, 255, 0.14)';
+          c.lineWidth = 1;
+          c.setLineDash([4, 4]);
+          c.beginPath();
+          c.moveTo(0, yZero);
+          c.lineTo(W, yZero);
+          c.moveTo(0, yRest);
+          c.lineTo(W, yRest);
+          c.stroke();
+          c.setLineDash([]);
+
+          // Gating variables m (amber), h (emerald), n (violet) scaled softly in background
+          const mapG = (g) => splitY - 10 - g * (splitY - 26);
+          const gates = [
+            {arr: hhProbe.histM, color: 'rgba(251, 191, 36, 0.55)'},
+            {arr: hhProbe.histH, color: 'rgba(52, 211, 153, 0.55)'},
+            {arr: hhProbe.histN, color: 'rgba(192, 132, 252, 0.62)'}
+          ];
+          for (let gIdx = 0; gIdx < gates.length; gIdx++) {
+            const gDef = gates[gIdx];
+            c.beginPath();
+            for (let i = 0; i < HH_HIST_LEN; i++) {
+              const idx = (hhProbe.histIdx + i) % HH_HIST_LEN;
+              const x = (i / (HH_HIST_LEN - 1)) * (W - 8) + 4;
+              const y = mapG(gDef.arr[idx]);
+              if (i === 0) c.moveTo(x, y);
+              else c.lineTo(x, y);
+            }
+            c.strokeStyle = gDef.color;
+            c.lineWidth = 1.6;
+            c.stroke();
+          }
+
+          // Primary Hodgkin-Huxley V_m(t) membrane voltage trace
+          c.beginPath();
+          for (let i = 0; i < HH_HIST_LEN; i++) {
+            const idx = (hhProbe.histIdx + i) % HH_HIST_LEN;
+            const x = (i / (HH_HIST_LEN - 1)) * (W - 8) + 4;
+            const y = mapV(hhProbe.histV[idx]);
+            if (i === 0) c.moveTo(x, y);
+            else c.lineTo(x, y);
+          }
+          c.strokeStyle = '#38e8ff';
+          c.lineWidth = 2.6;
+          c.stroke();
+
+          // Live voltage cursor bead
+          const lastY = mapV(hhProbe.V);
+          c.beginPath();
+          c.arc(W - 4, lastY, 4.2, 0, TAU);
+          c.fillStyle = hhProbe.V > 0 ? '#fde68a' : '#38e8ff';
+          c.fill();
+
+          // Labels
+          c.font = '600 17px ' + mono;
+          c.fillStyle = 'rgba(186, 230, 253, 0.72)';
+          c.fillText('Vm(t)', 10, 20);
+          c.fillStyle = 'rgba(251, 191, 36, 0.85)';
+          c.fillText('m', W - 78, 20);
+          c.fillStyle = 'rgba(52, 211, 153, 0.85)';
+          c.fillText('h', W - 52, 20);
+          c.fillStyle = 'rgba(192, 132, 252, 0.9)';
+          c.fillText('n', W - 26, 20);
+          c.fillStyle = 'rgba(148, 184, 232, 0.5)';
+          c.font = '500 14px ' + mono;
+          c.fillText('0mV', 8, yZero - 4);
+          c.fillText('-65', 8, yRest - 4);
+        } else {
+          // V - n Phase Portrait (Hodgkin-Huxley Limit Cycle)
+          const padL = 36;
+          const padR = 14;
+          const padT = 20;
+          const padB = 22;
+          const mapX = (v) => padL + ((v + 82) / 132) * (W - padL - padR);
+          const mapY = (n) => splitY - padB - n * (splitY - padT - padB);
+
+          // Axes
+          c.strokeStyle = 'rgba(148, 194, 255, 0.2)';
+          c.lineWidth = 1.2;
+          c.beginPath();
+          c.moveTo(padL, padT);
+          c.lineTo(padL, splitY - padB);
+          c.lineTo(W - padR, splitY - padB);
+          c.stroke();
+
+          // Phase trajectory with age fade
+          for (let i = 1; i < HH_HIST_LEN; i++) {
+            const idx0 = (hhProbe.histIdx + i - 1) % HH_HIST_LEN;
+            const idx1 = (hhProbe.histIdx + i) % HH_HIST_LEN;
+            const alpha = 0.12 + (i / HH_HIST_LEN) * 0.88;
+            c.beginPath();
+            c.moveTo(mapX(hhProbe.histV[idx0]), mapY(hhProbe.histN[idx0]));
+            c.lineTo(mapX(hhProbe.histV[idx1]), mapY(hhProbe.histN[idx1]));
+            c.strokeStyle = 'rgba(56, 232, 255, ' + alpha + ')';
+            c.lineWidth = 1.6 + (i / HH_HIST_LEN) * 1.4;
+            c.stroke();
+          }
+
+          // Current phase point
+          const hx = mapX(hhProbe.V);
+          const hy = mapY(hhProbe.n);
+          c.beginPath();
+          c.arc(hx, hy, 5.2, 0, TAU);
+          c.fillStyle = '#fde68a';
+          c.fill();
+
+          c.font = '600 16px ' + mono;
+          c.fillStyle = 'rgba(186, 230, 253, 0.8)';
+          c.fillText('V–n Phase Plane', 44, 18);
+          c.font = '500 14px ' + mono;
+          c.fillStyle = 'rgba(192, 132, 252, 0.8)';
+          c.fillText('n', 14, 34);
+          c.fillStyle = 'rgba(148, 184, 232, 0.65)';
+          c.fillText('-80mV', padL, splitY - 5);
+          c.fillText('+50mV', W - 62, splitY - 5);
+        }
+
+        // Divider
+        c.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+        c.lineWidth = 1.5;
+        c.beginPath();
+        c.moveTo(0, splitY);
+        c.lineTo(W, splitY);
+        c.stroke();
+
+        // Lower Panel: Left = Live LFP/EEG trace, Right = 5-Band Radix-2 FFT PSD Bars
+        const lowH = H - splitY;
+        const midX = Math.round(W * 0.44);
+
+        // LFP Waveform
+        c.beginPath();
+        const lfpSamples = 128;
+        for (let i = 0; i < lfpSamples; i++) {
+          const idx = (cortex.lfpWrite - lfpSamples + i + FFT_N) & (FFT_N - 1);
+          const x = 8 + (i / (lfpSamples - 1)) * (midX - 16);
+          const val = clamp(cortex.lfpRing[idx] * 0.11, -1.2, 1.2);
+          const y = splitY + lowH * 0.56 - val * (lowH * 0.34);
+          if (i === 0) c.moveTo(x, y);
+          else c.lineTo(x, y);
+        }
+        c.strokeStyle = '#34d399';
+        c.lineWidth = 2.0;
+        c.stroke();
+        c.font = '600 15px ' + mono;
+        c.fillStyle = 'rgba(52, 211, 153, 0.82)';
+        c.fillText('LFP / EEG', 10, splitY + 20);
+
+        // Vertical divider
+        c.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+        c.beginPath();
+        c.moveTo(midX, splitY + 6);
+        c.lineTo(midX, H - 6);
+        c.stroke();
+
+        // 5-Band Radix-2 FFT PSD Bars (delta, theta, alpha, beta, gamma)
+        const bandLabels = ['δ', 'θ', 'α', 'β', 'γ'];
+        const bandColors = [
+          '#818cf8',
+          '#38bdf8',
+          '#34d399',
+          '#fbbf24',
+          '#f472b6'
+        ];
+        const barAreaW = W - midX - 18;
+        const slotW = barAreaW / 5;
+        const maxBarH = lowH - 44;
+
+        for (let b = 0; b < 5; b++) {
+          const val = clamp(cortex.bandsSmooth[b] * 2.25, 0.05, 1.0);
+          const bh = val * maxBarH;
+          const bx = midX + 10 + b * slotW + 4;
+          const bw = slotW - 10;
+          const by = H - 24 - bh;
+          const isDom = b === cortex.dominantBand;
+
+          c.fillStyle = bandColors[b];
+          c.globalAlpha = isDom ? 0.96 : 0.45;
+          roundRectPath(c, bx, by, bw, bh, 4);
+          c.fill();
+          c.globalAlpha = 1.0;
+
+          c.font = (isDom ? '700 ' : '600 ') + '17px ' + mono;
+          c.fillStyle = isDom ? '#ffffff' : 'rgba(182, 202, 232, 0.65)';
+          c.textAlign = 'center';
+          c.fillText(bandLabels[b], bx + bw * 0.5, H - 6);
+        }
+        c.textAlign = 'left';
+        c.font = '600 14px ' + mono;
+        c.fillStyle = 'rgba(182, 202, 232, 0.62)';
+        c.fillText('FFT PSD', midX + 12, splitY + 19);
+      }
+
+      function renderCardiacEcgChart(c, W, H) {
+        const mono = getMonoFont();
+        // Clinical ICU Lead-II ECG paper dark-emerald grid
+        c.fillStyle = '#04100d';
+        c.fillRect(0, 0, W, H);
+
+        // Fine 1mm & major 5mm clinical ECG grid
+        c.strokeStyle = 'rgba(52, 211, 153, 0.08)';
+        c.lineWidth = 1;
+        c.beginPath();
+        for (let x = 0; x <= W; x += 16) {
+          c.moveTo(x, 0);
+          c.lineTo(x, H);
+        }
+        for (let y = 0; y <= H; y += 16) {
+          c.moveTo(0, y);
+          c.lineTo(W, y);
+        }
+        c.stroke();
+
+        c.strokeStyle = 'rgba(52, 211, 153, 0.16)';
+        c.beginPath();
+        for (let x = 0; x <= W; x += 80) {
+          c.moveTo(x, 0);
+          c.lineTo(x, H);
+        }
+        for (let y = 0; y <= H; y += 80) {
+          c.moveTo(0, y);
+          c.lineTo(W, y);
+        }
+        c.stroke();
+
+        // Lead-II ECG waveform
+        const baseY = H * 0.62;
+        const ampY = H * 0.34;
+        const traceCol =
+          cardiac.defibFlash > 0.15
+            ? '#e0f2fe'
+            : app.cardiacPreset === 'sinus'
+              ? '#34d399'
+              : app.cardiacPreset === 'spiral'
+                ? '#fbbf24'
+                : '#fb7185';
+
+        // Subtle phosphor glow behind ECG curve
+        c.save();
+        c.beginPath();
+        for (let i = 0; i < ECG_LEN; i++) {
+          const idx = (cardiac.ecgIdx + i) % ECG_LEN;
+          const x = 10 + (i / (ECG_LEN - 1)) * (W - 20);
+          const y = baseY - cardiac.ecgHist[idx] * ampY;
+          if (i === 0) c.moveTo(x, y);
+          else c.lineTo(x, y);
+        }
+        c.strokeStyle = traceCol;
+        c.lineWidth = 5.5;
+        c.globalAlpha = 0.22;
+        c.stroke();
+        c.lineWidth = 2.6;
+        c.globalAlpha = 1.0;
+        c.stroke();
+
+        // Moving phosphor bead at right edge
+        const lastVal =
+          cardiac.ecgHist[(cardiac.ecgIdx - 1 + ECG_LEN) % ECG_LEN];
+        c.beginPath();
+        c.arc(W - 10, baseY - lastVal * ampY, 4.8, 0, TAU);
+        c.fillStyle = '#ffffff';
+        c.fill();
+        c.restore();
+
+        // Clinical calibration annotations
+        c.font = '700 17px ' + mono;
+        c.fillStyle = traceCol;
+        c.fillText('LEAD II', 12, 24);
+        c.font = '500 14px ' + mono;
+        c.fillStyle = 'rgba(167, 243, 208, 0.6)';
+        c.fillText('25 mm/s · 10 mm/mV', W - 180, 23);
+        if (cardiac.defibCooldown > 0.05) {
+          c.fillStyle = '#fef08a';
+          c.fillText('⚡ 200 J BIPHASIC SHOCK', 12, H - 12);
+        }
+      }
+
+      function renderChimeraHudChart(c, W, H) {
+        const mono = getMonoFont();
+        c.fillStyle = 'rgba(4, 8, 20, 0.84)';
+        c.fillRect(0, 0, W, H);
+
+        // Left half: Complex Order Parameter Z(t) = r e^{i psi} Poincaré Disk
+        const diskCx = Math.round(W * 0.27);
+        const diskCy = Math.round(H * 0.54);
+        const diskR = Math.min(W * 0.21, H * 0.36);
+
+        c.strokeStyle = 'rgba(148, 194, 255, 0.22)';
+        c.lineWidth = 1.5;
+        c.beginPath();
+        c.arc(diskCx, diskCy, diskR, 0, TAU);
+        c.stroke();
+        c.strokeStyle = 'rgba(148, 194, 255, 0.1)';
+        c.beginPath();
+        c.arc(diskCx, diskCy, diskR * 0.5, 0, TAU);
+        c.moveTo(diskCx - diskR, diskCy);
+        c.lineTo(diskCx + diskR, diskCy);
+        c.moveTo(diskCx, diskCy - diskR);
+        c.lineTo(diskCx, diskCy + diskR);
+        c.stroke();
+
+        // Oscillator phase dots on unit circle perimeter
+        for (let i = 0; i < CHI_N; i += 4) {
+          const th = chimera.theta[i];
+          const rgb = phaseToRgb(th);
+          c.fillStyle =
+            'rgba(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ', 0.75)';
+          c.beginPath();
+          c.arc(
+            diskCx + Math.cos(th) * diskR,
+            diskCy + Math.sin(th) * diskR,
+            2.4,
+            0,
+            TAU
+          );
+          c.fill();
+        }
+
+        // Order parameter history trail & vector
+        c.beginPath();
+        for (let k = 0; k < CHI_TRAIL; k++) {
+          const idx = (chimera.trailIdx + k) % CHI_TRAIL;
+          const x = diskCx + chimera.trailRe[idx] * diskR;
+          const y = diskCy + chimera.trailIm[idx] * diskR;
+          if (k === 0) c.moveTo(x, y);
+          else c.lineTo(x, y);
+        }
+        c.strokeStyle = 'rgba(56, 232, 255, 0.55)';
+        c.lineWidth = 1.6;
+        c.stroke();
+
+        const zx = diskCx + chimera.zRe * diskR;
+        const zy = diskCy + chimera.zIm * diskR;
+        c.beginPath();
+        c.moveTo(diskCx, diskCy);
+        c.lineTo(zx, zy);
+        c.strokeStyle = '#fde68a';
+        c.lineWidth = 2.4;
+        c.stroke();
+        c.beginPath();
+        c.arc(zx, zy, 4.6, 0, TAU);
+        c.fillStyle = '#fde68a';
+        c.fill();
+
+        c.font = '600 15px ' + mono;
+        c.fillStyle = 'rgba(186, 230, 253, 0.8)';
+        c.fillText('Z(t) Disk', 12, 22);
+
+        // Right half: Local Coherence Profile R_i across N=256 ring
+        const plotL = Math.round(W * 0.54);
+        const plotR = W - 14;
+        const plotT = 34;
+        const plotB = H - 24;
+        const plotW = plotR - plotL;
+        const plotH = plotB - plotT;
+
+        c.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+        c.lineWidth = 1.2;
+        c.beginPath();
+        c.moveTo(plotL, plotT);
+        c.lineTo(plotL, plotB);
+        c.lineTo(plotR, plotB);
+        c.stroke();
+
+        // Sync threshold line R_i = 0.82
+        const thrY = plotB - 0.82 * plotH;
+        c.setLineDash([4, 4]);
+        c.strokeStyle = 'rgba(52, 211, 153, 0.35)';
+        c.beginPath();
+        c.moveTo(plotL, thrY);
+        c.lineTo(plotR, thrY);
+        c.stroke();
+        c.setLineDash([]);
+
+        // Filled R_i profile
+        c.beginPath();
+        c.moveTo(plotL, plotB);
+        for (let i = 0; i < CHI_N; i += 2) {
+          const x = plotL + (i / (CHI_N - 1)) * plotW;
+          const y = plotB - clamp(chimera.localR[i], 0, 1) * plotH;
+          c.lineTo(x, y);
+        }
+        c.lineTo(plotR, plotB);
+        c.closePath();
+        const gProf = c.createLinearGradient(0, plotT, 0, plotB);
+        gProf.addColorStop(0, 'rgba(251, 191, 36, 0.55)');
+        gProf.addColorStop(0.5, 'rgba(56, 232, 255, 0.32)');
+        gProf.addColorStop(1, 'rgba(192, 132, 252, 0.08)');
+        c.fillStyle = gProf;
+        c.fill();
+
+        c.beginPath();
+        for (let i = 0; i < CHI_N; i += 2) {
+          const x = plotL + (i / (CHI_N - 1)) * plotW;
+          const y = plotB - clamp(chimera.localR[i], 0, 1) * plotH;
+          if (i === 0) c.moveTo(x, y);
+          else c.lineTo(x, y);
+        }
+        c.strokeStyle = '#7dd3fc';
+        c.lineWidth = 2.0;
+        c.stroke();
+
+        c.font = '600 15px ' + mono;
+        c.fillStyle = 'rgba(186, 230, 253, 0.8)';
+        c.fillText('Local R_i (N=256)', plotL, 22);
+        c.font = '500 13px ' + mono;
+        c.fillStyle = 'rgba(148, 184, 232, 0.58)';
+        c.fillText('0', plotL, H - 7);
+        c.fillText('2π', plotR - 20, H - 7);
+      }
+
+      function updateTelemetryText(fps) {
+        if (app.engine === 'cortex') {
+          const p = CORTEX_PRESETS[app.cortexPreset];
+          const probe = cortex.neurons[cortex.probeIdx];
+          const domNames = [
+            'δ 0.5–4Hz',
+            'θ 4–8Hz',
+            'α 8–13Hz',
+            'β 13–30Hz',
+            'γ 30–80Hz'
+          ];
+          hudTitle.textContent = 'HODGKIN–HUXLEY';
+          hudBadge.textContent = fps + ' FPS';
+          hudBadge.className = 'hud-badge';
+          btnPhaseToggle.classList.remove('hidden');
+          btnPhaseToggle.textContent = app.hhPhaseView ? 'Vm(t)' : 'V–n Phase';
+
+          hk[0].textContent = 'Probe Soma';
+          hv[0].textContent =
+            '#' +
+            probe.id +
+            ' · ' +
+            LAYER_NAMES[probe.layer] +
+            (probe.isInh ? ' GABA' : ' Pyr');
+          hv[0].className = 'hud-v ' + (probe.isInh ? 'violet' : 'cyan');
+
+          hk[1].textContent = 'Membrane Vm';
+          hv[1].textContent =
+            (hhProbe.V >= 0 ? '+' : '') +
+            hhProbe.V.toFixed(1) +
+            ' mV  (I=' +
+            app.iInj.toFixed(1) +
+            ')';
+          hv[1].className =
+            'hud-v ' +
+            (hhProbe.V > 0 ? 'amber' : hhProbe.V < -70 ? 'violet' : '');
+
+          hk[2].textContent = 'Gates m · h · n';
+          hv[2].textContent =
+            hhProbe.m.toFixed(2) +
+            ' · ' +
+            hhProbe.h.toFixed(2) +
+            ' · ' +
+            hhProbe.n.toFixed(2);
+          hv[2].className = 'hud-v';
+
+          hk[3].textContent = 'EEG Peak · STDP';
+          const stdpSign = cortex.meanStdpDelta >= 0 ? '+' : '';
+          hv[3].textContent =
+            domNames[cortex.dominantBand] +
+            ' · ' +
+            stdpSign +
+            cortex.meanStdpDelta.toFixed(0) +
+            '%';
+          hv[3].className = 'hud-v good';
+
+          hudFootL.textContent = 'RK4 dt=0.025ms · FFT 256Hz';
+          hudFootR.textContent = 'Click soma to probe';
+
+          statusPill.textContent = p.pill;
+          statusPill.className =
+            'badge-pill' + (p.pillClass ? ' ' + p.pillClass : '');
+        } else if (app.engine === 'cardiac') {
+          const p = CARDIAC_PRESETS[app.cardiacPreset];
+          hudTitle.textContent = 'LEAD-II ECG MONITOR';
+          btnPhaseToggle.classList.add('hidden');
+
+          const isDefib = cardiac.defibCooldown > 0.05;
+          if (isDefib) {
+            hudBadge.textContent = '200 J SHOCK';
+            hudBadge.className = 'hud-badge cyan';
+          } else if (app.cardiacPreset === 'sinus') {
+            hudBadge.textContent = app.cardiacRate + ' BPM';
+            hudBadge.className = 'hud-badge';
+          } else if (app.cardiacPreset === 'spiral') {
+            hudBadge.textContent = '242 BPM VT';
+            hudBadge.className = 'hud-badge warn';
+          } else {
+            hudBadge.textContent = 'VF ALERT';
+            hudBadge.className = 'hud-badge danger';
+          }
+
+          hk[0].textContent = 'Rhythm State';
+          hv[0].textContent = isDefib ? 'Post-Shock Recovery' : p.rhythm;
+          hv[0].className =
+            'hud-v ' +
+            (isDefib
+              ? 'cyan'
+              : app.cardiacPreset === 'sinus'
+                ? 'good'
+                : app.cardiacPreset === 'spiral'
+                  ? 'amber'
+                  : 'rose');
+
+          hk[1].textContent = 'Aliev–Panfilov';
+          hv[1].textContent =
+            'k=8 a=' +
+            (app.cardiacPreset === 'vf'
+              ? '0.14'
+              : app.cardiacExcite.toFixed(2)) +
+            ' · ' +
+            cardiac.fboFormatName;
+          hv[1].className = 'hud-v';
+
+          hk[2].textContent = 'APD₉₀ · CV';
+          hv[2].textContent = p.apd;
+          hv[2].className = 'hud-v';
+
+          hk[3].textContent = 'Fiber Aniso. D';
+          hv[3].textContent = 'D∥ 1.00 : D⊥ 0.45 · ' + fps + 'fps';
+          hv[3].className = 'hud-v cyan';
+
+          hudFootL.textContent = '384×216 PDE · GPU Ping-Pong';
+          hudFootR.textContent = 'Click tissue to pace';
+
+          statusPill.textContent = isDefib ? 'CARDIAC · DEFIB 200J' : p.pill;
+          statusPill.className = 'badge-pill ' + (isDefib ? '' : p.pillClass);
+        } else {
+          hudTitle.textContent = 'KURAMOTO CHIMERA';
+          btnPhaseToggle.classList.add('hidden');
+          hudBadge.textContent = 'r = ' + chimera.orderR.toFixed(3);
+          hudBadge.className =
+            'hud-badge ' +
+            (chimera.orderR > 0.9
+              ? ''
+              : chimera.orderR < 0.25
+                ? 'warn'
+                : 'cyan');
+
+          hk[0].textContent = 'Order Z(t)';
+          hv[0].textContent =
+            '|Z|=' +
+            chimera.orderR.toFixed(3) +
+            '  ψ=' +
+            chimera.orderPsi.toFixed(2) +
+            ' rad';
+          hv[0].className = 'hud-v cyan';
+
+          hk[1].textContent = 'Coherent Core';
+          hv[1].textContent =
+            Math.round(chimera.syncFrac * 100) +
+            '% locked  (' +
+            Math.round((1 - chimera.syncFrac) * 100) +
+            '% drift)';
+          hv[1].className =
+            'hud-v ' + (chimera.syncFrac > 0.85 ? 'good' : 'amber');
+
+          hk[2].textContent = 'Coupling K · α';
+          hv[2].textContent =
+            'K=' +
+            app.chimeraK.toFixed(2) +
+            '  α=' +
+            app.chimeraAlpha.toFixed(2) +
+            ' rad';
+          hv[2].className = 'hud-v violet';
+
+          hk[3].textContent = 'Dispersion σ(ω)';
+          hv[3].textContent =
+            chimera.velSpread.toFixed(3) + ' rad/s · ' + fps + 'fps';
+          hv[3].className = 'hud-v';
+
+          hudFootL.textContent = 'Abrams–Strogatz (2004) RK4';
+          hudFootR.textContent = 'Drag ring to perturb';
+
+          const stateTag =
+            chimera.orderR > 0.92
+              ? 'GLOBAL SYNC'
+              : chimera.syncFrac > 0.14 && chimera.syncFrac < 0.85
+                ? 'CHIMERA STATE'
+                : 'TURBULENT SEA';
+          statusPill.textContent = 'CHIMERA · ' + stateTag;
+          statusPill.className =
+            'badge-pill ' +
+            (chimera.orderR > 0.92
+              ? 'good'
+              : chimera.syncFrac > 0.14
+                ? 'violet'
+                : 'warn');
+        }
+      }
+
+      // =========================================================================
+      // 8. Bottom Dock Controls & UI Synchronization (Safe DOM API Only)
+      // =========================================================================
+      function populateSelect(selectEl, entries, currentValue) {
+        while (selectEl.firstChild) {
+          selectEl.removeChild(selectEl.firstChild);
+        }
+        for (let i = 0; i < entries.length; i++) {
+          const opt = document.createElement('option');
+          opt.value = entries[i][0];
+          opt.textContent = entries[i][1];
+          if (entries[i][0] === currentValue) opt.selected = true;
+          selectEl.appendChild(opt);
+        }
+      }
+
+      function syncDockUI() {
+        const isCortex = app.engine === 'cortex';
+        const isCardiac = app.engine === 'cardiac';
+        const isChimera = app.engine === 'chimera';
+
+        tabCortex.classList.toggle('active', isCortex);
+        tabCortex.setAttribute('aria-selected', isCortex ? 'true' : 'false');
+        tabCardiac.classList.toggle('active', isCardiac);
+        tabCardiac.setAttribute('aria-selected', isCardiac ? 'true' : 'false');
+        tabChimera.classList.toggle('active', isChimera);
+        tabChimera.setAttribute('aria-selected', isChimera ? 'true' : 'false');
+
+        // Show/hide WebGL canvas cleanly (only Cardiac uses WebGL2 full-viewport PDE)
+        glCanvas.style.opacity = isCardiac && cardiac.ready ? '1' : '0';
+
+        if (isCortex) {
+          populateSelect(
+            selState,
+            [
+              ['gamma', 'Gamma Awake (40 Hz)'],
+              ['alpha', 'Alpha Relaxed (10 Hz)'],
+              ['sleep', 'Slow-Wave Sleep (1.5 Hz)'],
+              ['burst', 'Epileptiform Burst']
+            ],
+            app.cortexPreset
+          );
+          btnAction.classList.remove('hidden');
+          btnAction.textContent = 'GABA Dampen';
+          btnAction.title = 'Boost GABAergic Inhibition & Quench Burst';
+          btnAction.className =
+            'action-btn gaba' + (app.cortexPreset === 'burst' ? ' urgent' : '');
+
+          wrapSliderA.classList.remove('hidden');
+          lblSliderA.textContent = 'I_inj';
+          sliderA.min = '0';
+          sliderA.max = '25';
+          sliderA.step = '0.5';
+          sliderA.value = String(app.iInj);
+          valSliderA.textContent = app.iInj.toFixed(1) + 'µA';
+
+          wrapSliderB.classList.add('hidden');
+        } else if (isCardiac) {
+          populateSelect(
+            selState,
+            [
+              ['spiral', 'S1–S2 Spiral (VT)'],
+              ['sinus', 'Sinus Rhythm (72 BPM)'],
+              ['vf', 'Fibrillation (VF)']
+            ],
+            app.cardiacPreset
+          );
+          btnAction.classList.remove('hidden');
+          btnAction.textContent = '⚡ Defib 200J';
+          btnAction.title =
+            'Biphasic 200 J Defibrillation Shock -> Restore Sinus (D)';
+          btnAction.className = 'action-btn defib';
+
+          wrapSliderA.classList.remove('hidden');
+          if (app.cardiacPreset === 'sinus') {
+            lblSliderA.textContent = 'Pace';
+            sliderA.min = '48';
+            sliderA.max = '128';
+            sliderA.step = '2';
+            sliderA.value = String(app.cardiacRate);
+            valSliderA.textContent = app.cardiacRate + 'bpm';
+          } else {
+            lblSliderA.textContent = 'Excite';
+            sliderA.min = '0.10';
+            sliderA.max = '0.20';
+            sliderA.step = '0.005';
+            sliderA.value = String(app.cardiacExcite);
+            valSliderA.textContent = app.cardiacExcite.toFixed(3);
+          }
+
+          wrapSliderB.classList.add('hidden');
+        } else {
+          populateSelect(
+            selState,
+            [
+              ['classic', 'Classic Chimera'],
+              ['breathing', 'Breathing Chimera'],
+              ['sync', 'Global Sync (r → 1)'],
+              ['turbulent', 'Turbulent Sea']
+            ],
+            app.chimeraPreset
+          );
+          btnAction.classList.add('hidden');
+
+          wrapSliderA.classList.remove('hidden');
+          lblSliderA.textContent = 'K';
+          sliderA.min = '0';
+          sliderA.max = '5';
+          sliderA.step = '0.05';
+          sliderA.value = String(app.chimeraK);
+          valSliderA.textContent = app.chimeraK.toFixed(2);
+
+          wrapSliderB.classList.remove('hidden');
+          lblSliderB.textContent = 'α';
+          sliderB.min = '0';
+          sliderB.max = '1.65';
+          sliderB.step = '0.01';
+          sliderB.value = String(app.chimeraAlpha);
+          valSliderB.textContent = app.chimeraAlpha.toFixed(2);
+        }
+
+        // Sync Pause & Audio button visual states
+        btnPause.classList.toggle('paused', app.paused);
+        icoPauseSvg.classList.toggle('hidden', app.paused);
+        icoPlaySvg.classList.toggle('hidden', !app.paused);
+
+        btnAudio.classList.toggle('on', app.audioOn);
+        btnAudio.title = app.audioOn
+          ? 'Electrophysiology Audio: On'
+          : 'Electrophysiology Audio: Off';
+        icoAudioOff.classList.toggle('hidden', app.audioOn);
+        icoAudioOn.classList.toggle('hidden', !app.audioOn);
+      }
+
+      function switchEngine(nextEngine) {
+        if (
+          nextEngine !== 'cortex' &&
+          nextEngine !== 'cardiac' &&
+          nextEngine !== 'chimera'
+        ) {
+          return;
+        }
+        app.engine = nextEngine;
+        if (nextEngine === 'cardiac') {
+          resetCardiacField(app.cardiacPreset);
+        } else if (nextEngine === 'chimera') {
+          resetChimera(app.chimeraPreset);
+        }
+        syncDockUI();
+        updateTelemetryText(currentFps);
+        renderHudChart();
+        saveState();
+      }
+
+      function resetCurrentEngine() {
+        if (app.engine === 'cortex') {
+          buildCorticalNetwork();
+        } else if (app.engine === 'cardiac') {
+          resetCardiacField(app.cardiacPreset);
+        } else {
+          resetChimera(app.chimeraPreset);
+        }
+        syncDockUI();
+        updateTelemetryText(currentFps);
+      }
+
+      function captureSnapshotPNG() {
+        // Ensure latest frame is drawn to glCanvas & ovCanvas before compositing
+        renderFrame(0.001, true);
+        const out = document.createElement('canvas');
+        out.width = ovCanvas.width;
+        out.height = ovCanvas.height;
+        const octx = out.getContext('2d');
+        if (app.engine === 'cardiac' && cardiac.ready) {
+          octx.drawImage(glCanvas, 0, 0);
+        }
+        octx.drawImage(ovCanvas, 0, 0);
+        try {
+          const url = out.toDataURL('image/png');
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'synapse-' + app.engine + '-' + Date.now() + '.png';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+        } catch {
+          // Ignore download cancellation
+        }
+      }
+
+      // ---- Wire Dock Controls ----
+      tabCortex.addEventListener('click', () => switchEngine('cortex'));
+      tabCardiac.addEventListener('click', () => switchEngine('cardiac'));
+      tabChimera.addEventListener('click', () => switchEngine('chimera'));
+
+      selState.addEventListener('change', () => {
+        const val = selState.value;
+        if (app.engine === 'cortex') {
+          app.cortexPreset = val;
+        } else if (app.engine === 'cardiac') {
+          resetCardiacField(val);
+        } else {
+          resetChimera(val);
+        }
+        syncDockUI();
+        updateTelemetryText(currentFps);
+        saveState();
+      });
+
+      btnAction.addEventListener('click', () => {
+        if (app.engine === 'cortex') {
+          triggerGabaDampen();
+        } else if (app.engine === 'cardiac') {
+          triggerDefibrillation();
+        }
+      });
+
+      sliderA.addEventListener('input', () => {
+        const v = parseFloat(sliderA.value);
+        if (app.engine === 'cortex') {
+          app.iInj = clamp(v, 0, 25);
+          valSliderA.textContent = app.iInj.toFixed(1) + 'µA';
+        } else if (app.engine === 'cardiac') {
+          if (app.cardiacPreset === 'sinus') {
+            app.cardiacRate = Math.round(clamp(v, 48, 128));
+            valSliderA.textContent = app.cardiacRate + 'bpm';
+          } else {
+            app.cardiacExcite = clamp(v, 0.1, 0.2);
+            valSliderA.textContent = app.cardiacExcite.toFixed(3);
+          }
+        } else {
+          app.chimeraK = clamp(v, 0, 5);
+          valSliderA.textContent = app.chimeraK.toFixed(2);
+        }
+        saveState();
+      });
+
+      sliderB.addEventListener('input', () => {
+        if (app.engine === 'chimera') {
+          app.chimeraAlpha = clamp(parseFloat(sliderB.value), 0, 1.65);
+          valSliderB.textContent = app.chimeraAlpha.toFixed(2);
+          saveState();
+        }
+      });
+
+      btnPhaseToggle.addEventListener('click', () => {
+        app.hhPhaseView = !app.hhPhaseView;
+        updateTelemetryText(currentFps);
+        renderHudChart();
+      });
+      hudCanvas.addEventListener('click', () => {
+        if (app.engine === 'cortex') {
+          app.hhPhaseView = !app.hhPhaseView;
+          updateTelemetryText(currentFps);
+          renderHudChart();
+        }
+      });
+
+      btnPause.addEventListener('click', () => {
+        app.paused = !app.paused;
+        audioEngine.syncGain();
+        syncDockUI();
+      });
+
+      btnReset.addEventListener('click', resetCurrentEngine);
+
+      btnAudio.addEventListener('click', () => {
+        app.audioOn = audioEngine.setEnabled(!app.audioOn);
+        syncDockUI();
+      });
+
+      btnSnap.addEventListener('click', captureSnapshotPNG);
+
+      btnHide.addEventListener('click', () => setMode('hidden'));
+
+      // =========================================================================
+      // 9. Direct Canvas Interaction (Cortex Probe/Stim, Cardiac Catheter, Chimera)
+      // =========================================================================
+      function findNearestNeuron(px, py, maxPx) {
+        let best = -1;
+        let bestD = maxPx;
+        for (let i = 0; i < N_NEURONS; i++) {
+          const n = cortex.neurons[i];
+          const d = Math.hypot(n.nx * vw - px, n.ny * vh - py);
+          if (d < bestD) {
+            bestD = d;
+            best = i;
+          }
+        }
+        return best;
+      }
+
+      ovCanvas.addEventListener('pointerdown', (e) => {
+        if (wpMode === 'hidden') return;
+        const rect = ovCanvas.getBoundingClientRect();
+        const px = e.clientX - rect.left;
+        const py = e.clientY - rect.top;
+        pointer.down = true;
+        pointer.px = px;
+        pointer.py = py;
+        pointer.x = clamp(px / vw, 0, 1);
+        pointer.y = clamp(py / vh, 0, 1);
+        try {
+          ovCanvas.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore capture errors
+        }
+
+        if (app.engine === 'cortex') {
+          const hit = findNearestNeuron(px, py, 24);
+          if (hit >= 0) {
+            cortex.probeIdx = hit;
+            const n = cortex.neurons[hit];
+            n.injBuf += 28.0;
+            hhProbe.synPulse = Math.min(45.0, hhProbe.synPulse + 26.0);
+            fireCorticalNeuron(n, cortex.simTime);
+          }
+          injectCorticalStimulus(
+            pointer.x,
+            pointer.y,
+            0.16,
+            24.0 + app.iInj * 1.1,
+            true
+          );
+          updateTelemetryText(currentFps);
+        } else if (app.engine === 'cardiac') {
+          cardiac.catheterX = pointer.x;
+          cardiac.catheterY = 1.0 - pointer.y;
+          cardiac.catheterActive = 1.0;
+          cardiac.ectopicPulse = 1.0;
+          audioEngine.triggerEcgBeep(720, 0.05, 0.1);
+        } else {
+          perturbChimeraAt(px, py, 0.72, true);
+        }
+      });
+
+      ovCanvas.addEventListener('pointermove', (e) => {
+        if (wpMode === 'hidden') return;
+        const rect = ovCanvas.getBoundingClientRect();
+        const px = e.clientX - rect.left;
+        const py = e.clientY - rect.top;
+        pointer.px = px;
+        pointer.py = py;
+        pointer.x = clamp(px / vw, 0, 1);
+        pointer.y = clamp(py / vh, 0, 1);
+
+        if (app.engine === 'cortex') {
+          pointer.hoverNeuron = findNearestNeuron(px, py, 22);
+          ovCanvas.style.cursor =
+            pointer.hoverNeuron >= 0 ? 'pointer' : 'crosshair';
+        } else {
+          pointer.hoverNeuron = -1;
+          ovCanvas.style.cursor = 'crosshair';
+        }
+      });
+
+      function endPointer(e) {
+        pointer.down = false;
+        if (e && e.pointerId !== undefined) {
+          try {
+            ovCanvas.releasePointerCapture(e.pointerId);
+          } catch {
+            // Ignore
+          }
+        }
+      }
+      ovCanvas.addEventListener('pointerup', endPointer);
+      ovCanvas.addEventListener('pointercancel', endPointer);
+
+      // =========================================================================
+      // 10. Host Bridge (`shaderwall` 3-State + `wallpaper-pointer`) & Keyboard
+      // =========================================================================
+      const uiLayers = [titleBadge, telemetryHud, dock];
+
+      if (EMBEDDED) {
+        standaloneToggle.style.display = 'none';
+      } else {
+        standaloneToggle.addEventListener('click', () => {
+          setMode(wpMode === 'shown' ? 'hidden' : 'shown');
+        });
+      }
+
+      function setMode(mode) {
+        wpMode =
+          mode === 'shown' || mode === 'bare' || mode === 'hidden'
+            ? mode
+            : 'hidden';
+        const showControls = wpMode === 'shown';
+        for (let i = 0; i < uiLayers.length; i++) {
+          const el = uiLayers[i];
+          el.classList.toggle('ui-hidden', !showControls);
+          el.setAttribute('aria-hidden', showControls ? 'false' : 'true');
+          el.inert = !showControls;
+        }
+        if (wpMode === 'hidden') {
+          pointer.down = false;
+          pointer.hoverNeuron = -1;
+        }
+        if (EMBEDDED) {
+          window.parent.postMessage(
+            {type: 'shaderwall', state: wpMode},
+            location.origin
+          );
+        }
+      }
+
+      window.addEventListener('message', (e) => {
+        if (e.origin !== location.origin) return;
+        const d = e.data;
+        if (!d || typeof d !== 'object') return;
+
+        if (d.type === 'wallpaper-pointer') {
+          if (typeof d.x === 'number' && typeof d.y === 'number') {
+            pointer.wallX = clamp(d.x, 0, 1);
+            pointer.wallY = clamp(d.y, 0, 1);
+            pointer.wallActive = 1.0;
+          }
+          return;
+        }
+
+        if (d.type === 'shaderwall') {
+          if (d.action === 'show') setMode('shown');
+          else if (d.action === 'hide') setMode('hidden');
+          else if (d.action === 'bare') setMode('bare');
+          else if (d.action === 'toggle') {
+            setMode(wpMode === 'shown' ? 'hidden' : 'shown');
+          }
+        }
+      });
+
+      window.addEventListener('keydown', (e) => {
+        const tag =
+          e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
+        if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+
+        if (e.key === 'h' || e.key === 'H') {
+          setMode(wpMode === 'shown' ? 'hidden' : 'shown');
+        } else if (e.key === 'Escape') {
+          setMode('hidden');
+        } else if (e.code === 'Space') {
+          e.preventDefault();
+          app.paused = !app.paused;
+          audioEngine.syncGain();
+          syncDockUI();
+        } else if (e.key === '1') {
+          switchEngine('cortex');
+        } else if (e.key === '2') {
+          switchEngine('cardiac');
+        } else if (e.key === '3') {
+          switchEngine('chimera');
+        } else if (e.key === 'd' || e.key === 'D') {
+          if (app.engine === 'cardiac') {
+            triggerDefibrillation();
+          } else if (app.engine === 'cortex') {
+            triggerGabaDampen();
+          }
+        } else if (e.key === 'r' || e.key === 'R') {
+          resetCurrentEngine();
+        }
+      });
+
+      // =========================================================================
+      // 11. Resize & Main Animation Loop (Paused on document.hidden, dt <= 0.05)
+      // =========================================================================
+      function resize() {
+        vw = Math.max(1, window.innerWidth);
+        vh = Math.max(1, window.innerHeight);
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        const rw = Math.round(vw * dpr);
+        const rh = Math.round(vh * dpr);
+        glCanvas.width = rw;
+        glCanvas.height = rh;
+        ovCanvas.width = rw;
+        ovCanvas.height = rh;
+        ovCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      window.addEventListener('resize', resize);
+
+      let rafId = 0;
+      let lastTime = performance.now();
+      let fpsFrames = 0;
+      let fpsLast = lastTime;
+      let currentFps = 60;
+      let hudTextAccum = 0;
+
+      function renderFrame(dt, renderOnly) {
+        ovCtx.clearRect(0, 0, vw, vh);
+        if (app.engine === 'cortex') {
+          if (!app.paused && !renderOnly) updateCortex(dt);
+          renderCortex(ovCtx);
+          if (!renderOnly) {
+            audioEngine.updateDrone(
+              'cortex',
+              cortex.bandsSmooth[cortex.dominantBand],
+              cortex.simTime
+            );
+          }
+        } else if (app.engine === 'cardiac') {
+          if (!app.paused && !renderOnly) updateCardiac(dt);
+          renderCardiac(ovCtx);
+          if (!renderOnly) {
+            audioEngine.updateDrone('cardiac', 0, cardiac.simTime);
+          }
+        } else {
+          if (!app.paused && !renderOnly) updateChimera(dt);
+          renderChimera(ovCtx);
+          if (!renderOnly) {
+            audioEngine.updateDrone('chimera', chimera.orderR, chimera.simTime);
+          }
+        }
+      }
+
+      function tick(now) {
+        rafId = 0;
+        if (document.hidden) return;
+
+        const dt = Math.min(Math.max((now - lastTime) / 1000, 0.001), 0.05);
+        lastTime = now;
+
+        if (pointer.wallActive > 0) {
+          pointer.wallActive = Math.max(0, pointer.wallActive - dt * 1.4);
+        }
+
+        fpsFrames++;
+        if (now - fpsLast >= 500) {
+          currentFps = Math.round((fpsFrames * 1000) / (now - fpsLast));
+          fpsFrames = 0;
+          fpsLast = now;
+        }
+
+        renderFrame(dt, false);
+
+        if (wpMode === 'shown') {
+          renderHudChart();
+          hudTextAccum += dt;
+          if (hudTextAccum >= 0.12) {
+            hudTextAccum = 0;
+            updateTelemetryText(currentFps);
+          }
+        }
+
+        rafId = requestAnimationFrame(tick);
+      }
+
+      document.addEventListener('visibilitychange', () => {
+        audioEngine.setHidden(document.hidden);
+        if (document.hidden) {
+          if (rafId) {
+            cancelAnimationFrame(rafId);
+            rafId = 0;
+          }
+        } else {
+          lastTime = performance.now();
+          if (!rafId) rafId = requestAnimationFrame(tick);
+        }
+      });
+
+      // ---- Boot ----
+      resize();
+      buildCorticalNetwork();
+      initCardiacEngine();
+      resetChimera(app.chimeraPreset);
+      syncDockUI();
+      setMode(EMBEDDED ? 'hidden' : 'shown');
+      updateTelemetryText(60);
+      renderHudChart();
+      if (!document.hidden) {
+        rafId = requestAnimationFrame(tick);
+      }
+    </script>
+  </body>
+</html>
